@@ -1,0 +1,2638 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>白蜃蠕蛇 (Gypsochiton serpentinus) - 超寫實 3D 仿生動態模擬器</title>
+  <!-- 本地與 CDN 雙重支援，離線或連線均可完美運行 -->
+  <script src="three.min.js"></script>
+  <script>
+    if (typeof THREE === 'undefined') {
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>');
+    }
+  </script>
+  <script src="OrbitControls.js"></script>
+  <script>
+    if (typeof THREE !== 'undefined' && typeof THREE.OrbitControls === 'undefined') {
+      document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"><\/script>');
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+    body {
+      background: #090b0e;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Microsoft JhengHei", sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: row;
+      height: 100vh;
+      width: 100vw;
+    }
+    #canvas-container {
+      flex: 1;
+      height: 100%;
+      position: relative;
+      background: #14110e;
+      overflow: hidden;
+      cursor: crosshair;
+    }
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* 3D 畫面浮動提示 */
+    .viewport-overlay {
+      position: absolute;
+      top: 18px;
+      left: 20px;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      z-index: 5;
+    }
+    .view-chip {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.76rem;
+      color: #94a3b8;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+    }
+    .view-chip strong {
+      color: #38bdf8;
+    }
+
+    /* 控制側欄 */
+    #ui-panel {
+      width: 415px;
+      min-width: 385px;
+      height: 100%;
+      background: rgba(15, 20, 28, 0.98);
+      border-left: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      overflow-y: auto;
+      box-shadow: -12px 0 35px rgba(0, 0, 0, 0.7);
+      z-index: 10;
+    }
+    #ui-panel::-webkit-scrollbar {
+      width: 6px;
+    }
+    #ui-panel::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 3px;
+    }
+    #ui-panel::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    h1 {
+      font-size: 1.30rem;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .species-tag {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      font-style: italic;
+      margin-bottom: 4px;
+    }
+    .badge-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.68rem;
+      padding: 2px 8px;
+      border-radius: 12px;
+      background: rgba(110, 231, 183, 0.15);
+      color: #6ee7b7;
+      border: 1px solid rgba(110, 231, 183, 0.35);
+      font-weight: 500;
+    }
+    .mode-3d-badge {
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      font-weight: 600;
+      font-size: 0.68rem;
+      padding: 2px 8px;
+      border-radius: 12px;
+    }
+
+    .section {
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .section-title {
+      font-size: 0.81rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      padding-bottom: 4px;
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.79rem;
+      color: #cbd5e1;
+    }
+    .stat-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 600;
+      color: #38bdf8;
+    }
+    .progress-bar-bg {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      border-radius: 3px;
+      transition: width 0.3s ease;
+    }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .btn-group-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+    }
+    button {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f1f5f9;
+      font-size: 0.77rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+    button:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+    button.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+      color: #fff;
+    }
+    button.pink-mode.active {
+      background: #be185d;
+      border-color: #f472b6;
+      box-shadow: 0 0 12px rgba(244, 114, 182, 0.45);
+      color: #fff;
+    }
+    button.deluge-btn.active {
+      background: #0891b2;
+      border-color: #22d3ee;
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.5);
+      color: #fff;
+    }
+    button.cam-btn.active {
+      background: #4338ca;
+      border-color: #818cf8;
+      box-shadow: 0 0 10px rgba(129, 140, 248, 0.45);
+      color: #fff;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.76rem;
+      color: #94a3b8;
+    }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+    }
+    input[type=range] {
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 2px;
+      outline: none;
+      -webkit-appearance: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    }
+
+    .hint-box {
+      font-size: 0.73rem;
+      color: #94a3b8;
+      line-height: 1.5;
+      background: rgba(15, 23, 42, 0.5);
+      border-left: 3px solid #38bdf8;
+      padding: 7px 10px;
+      border-radius: 0 6px 6px 0;
+    }
+    .hint-box b {
+      color: #e2e8f0;
+    }
+
+    .morph-info-tag {
+      font-size: 0.72rem;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: rgba(244, 114, 182, 0.12);
+      color: #f472b6;
+      border: 1px solid rgba(244, 114, 182, 0.28);
+      line-height: 1.48;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D 渲染畫布容器 -->
+  <div id="canvas-container">
+    <div class="viewport-overlay">
+      <div class="view-chip">
+        <span>🎮 3D 視角操作：</span>
+        <strong>左鍵拖曳旋轉</strong> | <strong>滾輪平滑縮放</strong> | <strong>右鍵平移</strong>
+      </div>
+      <div class="view-chip" id="target-chip">
+        <span>🎯 滑鼠水氣導引：</span>
+        <strong id="overlay-guide-text">移動游標指引蠕蛇前進，游動方向完全隨滑鼠即時對應</strong>
+      </div>
+      <div class="view-chip" id="state-chip">
+        <span>✨ 當前狀態：</span>
+        <strong id="overlay-status" style="color: #6ee7b7;">半透明乳白螺紋甲・體表微分生長微血管透射脈衝</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- 側邊控制面板 -->
+  <div id="ui-panel">
+    <div>
+      <h1>白蜃蠕蛇 <span class="mode-3d-badge">寫實仿生 3D 引擎</span></h1>
+      <div class="species-tag">Gypsochiton serpentinus</div>
+      <div class="badge-row">
+      <span class="mode-3d-badge" style="background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.45); font-weight: 600;">⚡ Rust WASM 微分生長微血管</span>
+        <span class="badge">人類滅絕5000年後</span>
+        <span class="badge" style="background: rgba(244, 114, 182, 0.15); color: #f472b6; border-color: rgba(244, 114, 182, 0.3);">超大陸內陸鹽原</span>
+        <span class="badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);">半透明乳白石膏甲</span>
+      </div>
+    </div>
+
+    <!-- 生理生態即時指數 -->
+    <div class="section">
+      <div class="section-title">生理生態狀態 (Physiology)</div>
+      
+      <div class="stat-row">
+        <span>當前生理階段：</span>
+        <span id="state-text" class="stat-value" style="color: #34d399;">地表進食與巡弋</span>
+      </div>
+
+      <div>
+        <div class="stat-row">
+          <span>體內儲水囊存量：</span>
+          <span id="water-val" class="stat-value">88%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div id="water-bar" class="progress-bar-fill" style="width: 88%;"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="stat-row">
+          <span>半透石膏甲厚度：</span>
+          <span id="shell-val" class="stat-value">100% (完好)</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div id="shell-bar" class="progress-bar-fill" style="width: 100%; background: linear-gradient(90deg, #fbcfe8, #ffffff);"></div>
+        </div>
+      </div>
+
+      <div class="stat-row">
+        <span>吻端受器濕度偵測：</span>
+        <span id="humidity-val" class="stat-value" style="color: #38bdf8;">0.8% (極度乾燥)</span>
+      </div>
+    </div>
+
+    <!-- 滑鼠引導模式切換 -->
+    <div class="section">
+      <div class="section-title">滑鼠導引互動 (Mouse Tracking)</div>
+      <div class="btn-group">
+        <button id="btn-guide-mouse" class="active" onclick="toggleMouseGuide(true)">
+          🎯 滑鼠即時導引 (跟隨游標)
+        </button>
+        <button id="btn-guide-auto" onclick="toggleMouseGuide(false)">
+          🧭 自主巡弋漫遊
+        </button>
+      </div>
+      <div class="hint-box">
+        💡 <b>滑鼠互動對應</b>：游標在 3D 地面上移動時，會投射<b>「動態水氣誘導光圈」</b>。鼠標往上移，蠕蛇往前游動；鼠標往左/右/後移，蠕蛇朝對應方向轉向跟隨，完全與滑鼠移動方向同步！
+      </div>
+    </div>
+
+    <!-- 型態模式切換 (有殼 vs 無殼交配) -->
+    <div class="section">
+      <div class="section-title">型態外觀切換 (Morphology)</div>
+      <div class="btn-group">
+        <button id="btn-shelled" class="active" onclick="setShellMode(true)">
+          🛡️ 有殼態 (白裡透紅)
+        </button>
+        <button id="btn-naked" class="pink-mode" onclick="setShellMode(false)">
+          🪱 無殼交配態 (粉嫩)
+        </button>
+      </div>
+      <div id="morph-desc" class="morph-info-tag">
+        <b>有殼態</b>：覆蓋連續清晰的半透明乳白螺旋石膏甲，次表面物理透射顯露內部粉嫩肉體與<b>體表微分生長微血管網絡 (Differential Growth)</b>；頭部呈食蟻獸流線型，微微隆起永久硬護盾。
+      </div>
+    </div>
+
+    <!-- 運動模式切換 (蛇行 vs 螺旋鑽地) -->
+    <div class="section">
+      <div class="section-title">運動動力學切換 (Locomotion)</div>
+      <div class="btn-group">
+        <button id="btn-crawl" class="active" onclick="setLocomotionMode('crawl')">
+          🐍 側向蛇行滑動
+        </button>
+        <button id="btn-drill" onclick="setLocomotionMode('drill')">
+          🔩 阿基米德螺旋鑽探
+        </button>
+      </div>
+      <div class="hint-box">
+        💡 <b>模式說明</b>：蛇行時左右產生側向波動滑行；螺旋鑽探時，身體沿軸向自轉，外殼清晰平滑的阿基米德連續螺旋棱線如巨型鑽頭切入岩鹽！
+      </div>
+    </div>
+
+    <!-- 特殊生態行為事件 -->
+    <div class="section">
+      <div class="section-title">特殊生態事件 (Behavior & Ecology)</div>
+      <div class="btn-group">
+        <button id="btn-rain" class="deluge-btn" onclick="toggleRain()">
+          🌧️ 降下超級暴雨
+        </button>
+        <button id="btn-burrow" onclick="toggleBurrow()">
+          ⛏️ 鑽地潛伏 (脫殼)
+        </button>
+      </div>
+      <div class="btn-group">
+        <button id="btn-salt" onclick="triggerSaltExtrusion()">
+          🧂 尾端排泄鹽柱
+        </button>
+        <button id="btn-feed" onclick="feedAndRegrow()">
+          🏜️ 吞沙修復外殼
+        </button>
+      </div>
+      <div class="btn-group">
+        <button id="btn-mate" onclick="togglePartner()">
+          👫 伴侶偶遇／分裂同游
+        </button>
+        <button id="btn-cam-reset" onclick="resetCamera()">
+          🔄 重置鏡頭預設
+        </button>
+      </div>
+      <div class="hint-box">
+        👫 <b>伴侶同游機制</b>：兩隻白蜃蠕蛇具備<b>物理球體彈性排斥與並行跟隨演算法</b>，保持並行優雅同游，<b>絕不互相碰撞或穿模重疊</b>。
+      </div>
+    </div>
+
+    <!-- 運動參數微調 -->
+    <div class="section">
+      <div class="section-title">即時動力參數 (Kinematics Tuning)</div>
+      
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>前進游動速度 (Speed)</span>
+          <span id="speed-display">3.2</span>
+        </div>
+        <input type="range" id="slider-speed" min="1.0" max="6.5" step="0.2" value="3.2" oninput="updateSliders()">
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>側向波動振幅 (Amplitude)</span>
+          <span id="amp-display">25</span>
+        </div>
+        <input type="range" id="slider-amp" min="8" max="45" value="25" oninput="updateSliders()">
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>波浪擺動頻率 (Frequency)</span>
+          <span id="freq-display">0.11</span>
+        </div>
+        <input type="range" id="slider-freq" min="0.04" max="0.22" step="0.01" value="0.11" oninput="updateSliders()">
+      </div>
+    </div>
+
+    <!-- 3D 鏡頭視角控制 -->
+    <div class="section">
+      <div class="section-title">3D 攝影機視角 (Camera Views)</div>
+      <div class="btn-group-3">
+        <button id="cam-free" class="cam-btn active" onclick="setCameraMode('free')">
+          🎥 自由環繞
+        </button>
+        <button id="cam-follow" class="cam-btn" onclick="setCameraMode('follow')">
+          🐍 追尾跟隨
+        </button>
+        <button id="cam-top" class="cam-btn" onclick="setCameraMode('top')">
+          🛰️ 真・鳥瞰俯視
+        </button>
+      </div>
+      <div class="btn-group" style="margin-top: 4px;">
+        <button id="cam-head" class="cam-btn" onclick="setCameraMode('head')">
+          🔍 食蟻獸吻端特寫
+        </button>
+        <button class="cam-btn" onclick="resetCamera()">
+          🎯 鏡頭回正居中
+        </button>
+      </div>
+      <div class="hint-box" style="margin-top: 2px;">
+        🛰️ <b>真正鳥瞰保證</b>：由天空直視大地（90° 垂直俯視），清晰俯瞰蠕蛇在多邊形鹽漠上優雅滑行，<b>絕非地底仰視</b>！
+      </div>
+    </div>
+
+    <!-- 解剖構造特徵與設定對應說明 -->
+    <div class="section">
+      <div class="section-title">超寫實生物解剖特徵 (Realistic Anatomy)</div>
+      <div style="font-size: 0.74rem; color: #cbd5e1; line-height: 1.6; display: flex; flex-direction: column; gap: 6px;">
+        <div>🔹 <b>半透明乳白石膏甲 (白裡透紅)</b>：採用 MeshPhysicalMaterial 物理光學透射 (Transmission) 與微晶石膏次表面散射，內部粉嫩肉體與微血管清晰透射。</div>
+        <div>🔹 <b>清晰連續螺旋造型 (非方塊)</b>：依循阿基米德螺旋線以平滑流線連續曲面建模，脊棱如深海扁螺絲般環繞軀幹，螺旋鑽探時真實破土自轉。</div>
+        <div>🔹 <b>體表立體凸出管狀鮮紅微血管網 (Rust WASM 3D Tubular Differential Growth)</b>：由 <b>Rust WebAssembly</b> 高性能物理演算法驅動，生成更粗且如圓管般半埋於體表組織的鮮紅微血管網絡。藉由物理凹槽陰影、拱面柱體着色、頂部柱狀高光及 <b>WebGL 物理 Bump 凹凸置換 (Bump Scale 3.8)</b>，使微血管系統的上半部如真實管線般在體表立體凸起，呈現極富生命力的 3D 生物管腔質感。</div>
+        <div>🔹 <b>食蟻獸式流線頭顱與微凸硬殼</b>：非磚塊突兀構造！吻端為修長平滑錐形，頭部永久硬殼僅微微凸起，順應顱頂優雅曲面服貼延伸。</div>
+        <div>🔹 <b>尾端排鹽腺錐門</b>：過量鹽分以高純度六角柱結晶形式定期排泄於鹽漠地表。</div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 全域變數與系統狀態
+    // =========================================================================
+    var scene, camera, renderer, controls;
+    var mainWorm = null;
+    var partnerWorm = null;
+    var showPartner = false;
+
+    var terrainMesh, terrainMaterial;
+    var algaePatches = [];
+    var shellShards = [];
+    var saltColumns = [];
+    var rainParticles, rainGeo;
+    var guideBeacon;
+
+    // 生態與行為狀態
+    var hasShell = true;               // true: 有殼態 (白裡透紅), false: 無殼交配態 (粉嫩)
+    var locomotionMode = 'crawl';      // 'crawl' (蛇行) 或 'drill' (螺旋自轉鑽探)
+    var isRaining = false;             // 是否超級暴雨
+    var rainTimer = 0;
+    var isBurrowed = false;            // 是否鑽入地底潛伏
+    var burrowDepth = 0.0;
+    var followMouse = true;            // 是否跟隨滑鼠即時導引
+
+    // 生理數值
+    var waterLevel = 88.0;
+    var shellHealth = 100.0;
+
+    // 動態運動參數
+    var moveSpeed = 3.2;
+    var waveAmp = 25.0;
+    var waveFreq = 0.11;
+    var drillAngle = 0.0;
+
+    // 攝影機模式
+    var cameraMode = 'free'; // 'free', 'follow', 'top', 'head'
+
+    // 滑鼠地表射線導引
+    var raycaster = new THREE.Raycaster();
+    var mouseVec = new THREE.Vector2();
+    var groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    var guideTarget = new THREE.Vector3(0, 0, 0);
+    var hasGuideTarget = false;
+
+    // 光源物件
+    var dirLight, ambientLight, skyFillLight;
+
+// 程序化共用紋理
+    var sharedVascularTexture = null;
+    var sharedVascularBumpTexture = null;
+    var sharedShellNormalTexture = null;
+
+    // =========================================================================
+    // Rust WebAssembly 高性能運算模組整合 (Differential Growth & Kinematics)
+    // 包含嵌入式 Base64 WASM 二進位載入器，本機 file:// 或任何瀏覽器皆能 100% 順暢秒開
+    // =========================================================================
+    var RUST_WASM_BASE64 = "AGFzbQEAAAABdBFgAn9/AGADf39/AX9gAn9/AX9gAX8AYAR/f39/AGAFf39/f38AYAl/fX19fX19fX8Bf2ABfwF/YAABf2ADf39/AGAEf39/fwF/YAAAYAZ/f39/f38AYAZ/f39/f38Bf2AFf39/f38Bf2ABfQF9YAJ9fQF9A1lYAwMEBQMDAwMDBgcICAgIAgkKCwIDAwUDAwMDDAUAAAICBwsJAwoAAAMAAAAHAAACAAAAAgIBAAAAAQkAAAsJAgoJCQ0CDgEBAgMCAwIJAwMNDw8PEBAPDwQFAXABFRUFAwEAEQYJAX8BQYCAwAALB58BBwZtZW1vcnkCAA9jb21wdXRlX3dvcm1faWsACShnZW5lcmF0ZV9kaWZmZXJlbnRpYWxfZ3Jvd3RoX3Zhc2N1bGF0dXJlAAoRZ2V0X2lrX291dHB1dF9sZW4ACxFnZXRfaWtfb3V0cHV0X3B0cgAMFWdldF9yZXN1bHRfYnVmZmVyX2xlbgANFWdldF9yZXN1bHRfYnVmZmVyX3B0cgAOCRoBAEEBCxQdFDU0OTMyMDEVLzc2OC4tSEpMPwr4+gFY1QEBBH8CQAJAIABFDQAgACgCACEBIABBADYCACABQQFxRQ0AIAAoAhAhASAAKAIMIQIgACgCCCEDIAAoAgQhAAwBC0EEIQJBACEBQQAhA0EAIQALAkACQAJAQQAtAIyRwIAAQX9qDgIAAgELQQBBAjoAjJHAgABBACgCgJHAgAAiBEUNAEEAKAKEkcCAACAEQQJ0QQQQkICAgAALQQBBAToAjJHAgABBACABNgKIkcCAAEEAIAI2AoSRwIAAQQAgAzYCgJHAgABBACAANgL8kMCAAA8LAAvVAQEEfwJAAkAgAEUNACAAKAIAIQEgAEEANgIAIAFBAXFFDQAgACgCECEBIAAoAgwhAiAAKAIIIQMgACgCBCEADAELQQQhAkEAIQFBACEDQQAhAAsCQAJAAkBBAC0AoJHAgABBf2oOAgACAQtBAEECOgCgkcCAAEEAKAKUkcCAACIERQ0AQQAoApiRwIAAIARBAnRBBBCQgICAAAtBAEEBOgCgkcCAAEEAIAE2ApyRwIAAQQAgAjYCmJHAgABBACADNgKUkcCAAEEAIAA2ApCRwIAADwsAC6EBAQF/I4CAgIAAQRBrIgQkgICAgAACQCACIAFqIgEgAk8NAEEAQQAQu4CAgAAACyAEQQRqIAAoAgAiAiAAKAIEIAEgAkEBdCICIAEgAksbIgJBBCACQQRLGyICIAMQg4CAgAACQCAEKAIEQQFHDQAgBCgCCCAEKAIMELuAgIAAAAsgBCgCCCEBIAAgAjYCACAAIAE2AgQgBEEQaiSAgICAAAuzAQICfwF+QQEhBUEEIQYCQAJAIAStIAOtfiIHQiCIp0UNAEEAIQMMAQsCQCAHpyIDQfz///8HTQ0AQQAhAwwBCwJAAkACQAJAIAFFDQAgAiAEIAFsQQQgAxCRgICAACEGDAELAkAgAw0AQQQhBgwCCxCSgICAACADQQQQj4CAgAAhBgsgBg0AIABBBDYCBAwBCyAAIAY2AgRBACEFC0EIIQYLIAAgBmogAzYCACAAIAU2AgALfQEDfyOAgICAAEEQayIBJICAgIAAIAFBBGogACgCACICIAAoAgQgAkEBdCICQQQgAkEESxsiAkEcEIOAgIAAAkAgASgCBEEBRw0AIAEoAgggASgCDBC7gICAAAALIAEoAgghAyAAIAI2AgAgACADNgIEIAFBEGokgICAgAALfQEDfyOAgICAAEEQayIBJICAgIAAIAFBBGogACgCACICIAAoAgQgAkEBdCICQQQgAkEESxsiAkEUEIOAgIAAAkAgASgCBEEBRw0AIAEoAgggASgCDBC7gICAAAALIAEoAgghAyAAIAI2AgAgACADNgIEIAFBEGokgICAgAALfQEDfyOAgICAAEEQayIBJICAgIAAIAFBBGogACgCACICIAAoAgQgAkEBdCICQQQgAkEESxsiAkEQEIOAgIAAAkAgASgCBEEBRw0AIAEoAgggASgCDBC7gICAAAALIAEoAgghAyAAIAI2AgAgACADNgIEIAFBEGokgICAgAALfQEDfyOAgICAAEEQayIBJICAgIAAIAFBBGogACgCACICIAAoAgQgAkEBdCICQQQgAkEESxsiAkEIEIOAgIAAAkAgASgCBEEBRw0AIAEoAgggASgCDBC7gICAAAALIAEoAgghAyAAIAI2AgAgACADNgIEIAFBEGokgICAgAALfQEDfyOAgICAAEEQayIBJICAgIAAIAFBBGogACgCACICIAAoAgQgAkEBdCICQQQgAkEESxsiAkEEEIOAgIAAAkAgASgCBEEBRw0AIAEoAgggASgCDBC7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AkAgAiAAKAIIIgRGDQAgBCACNgIMIAIgBDYCCA8LQQBBACgCyJDAgABBfiABQQN2d3E2AsiQwIAADwsgAiADNgIYAkAgACgCECIBRQ0AIAIgATYCECABIAI2AhgLIAAoAhQiAUUNACACIAE2AhQgASACNgIYDwsPC0EAQQAoAsyQwIAAQX4gACgCHHdxNgLMkMCAAAu0BAECfyAAIAFqIQICQAJAAkAgACgCBCIDQQFxDQAgA0ECcUUNASAAKAIAIgMgAWohAQJAIAAgA2siAEEAKALYkMCAAEcNACACKAIEQQNxQQNHDQFBACABNgLQkMCAACACIAIoAgRBfnE2AgQgACABQQFyNgIEIAIgATYCAA8LIAAgAxCmgICAAAsCQAJAAkAgAigCBCIDQQJxDQAgAkEAKALckMCAAEYNAiACQQAoAtiQwIAARg0EIAIgA0F4cSIDEKaAgIAAIAAgAyABaiIBQQFyNgIEIAAgAWogATYCACAAQQAoAtiQwIAARw0BQQAgATYC0JDAgAAPCyACIANBfnE2AgQgACABQQFyNgIEIAAgAWogATYCAAsCQCABQYACSQ0AIAAgARCrgICAAA8LAkACQEEAKALIkMCAACICQQEgAUEDdnQiA3ENAEEAIAIgA3I2AsiQwIAAIAFB+AFxQcCOwIAAaiIBIQIMAQsgAUH4AXEiAUHAjsCAAGohAiABQciOwIAAaigCACEBCyACIAA2AgggASAANgIMIAAgAjYCDCAAIAE2AggPC0EAIAA2AtyQwIAAQQBBACgC1JDAgAAgAWoiATYC1JDAgAAgACABQQFyNgIEIABBACgC2JDAgABHDQBBAEEANgLQkMCAAEEAQQA2AtiQwIAACw8LQQAgADYC2JDAgABBAEEAKALQkMCAACABaiIBNgLQkMCAACAAIAFBAXI2AgQgACABaiABNgIACzgCAX8BfiOAgICAAEEQayIBJICAgIAAIAApAgAhAiABIAA2AgwgASACNwIEIAFBBGoQmYCAgAAACw0AIAEgABCqgICAAAALLwEBfyOAgICAAEEQayICJICAgIAAIAIgATYCDCACIAA2AgggAkEIahCXgICAAAALzgIBBH9BACECAkAgAUEIdiIDRQ0AQR8hAiABQYCAgAhPDQAgAUEmIANnIgJrdkEBcSACQQF0ckE+cyECCyAAQgA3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ZWFkX2xvY2FsMTBub190aHJlYWRzSU50QjVfMTFMYXp5U3RvcmFnZUlOdE50Q3M0TklleHdWMUZHWF80Y29yZTRjZWxsN1JlZkNlbGxJTnROdENzNUpIZmVXZVFLMHhfNWFsbG9jM3ZlYzNWZWNmRUVFMTBpbml0aWFsaXplTnZOdkNzYm93cVpOOVMzNzJfMjRydXN0X2RpZmZlcmVudGlhbF9ncm93dGg5SUtfT1VUUFVUMjdfX19ydXN0X3N0ZF9pbnRlcm5hbF9pbml0X2ZuRUIySV8CmgFfUklOdk52TXMyX050Q3M1SkhmZVdlUUsweF81YWxsb2M3cmF3X3ZlY0lOdEI4XzExUmF3VmVjSW5uZXJwRTdyZXNlcnZlMjFkb19yZXNlcnZlX2FuZF9oYW5kbGVOdE50QmFfNWFsbG9jNkdsb2JhbEVDc2Jvd3FaTjlTMzcyXzI0cnVzdF9kaWZmZXJlbnRpYWxfZ3Jvd3RoA21fUk52TXM1X050Q3M1SkhmZVdlUUsweF81YWxsb2M3cmF3X3ZlY050QjVfMTFSYXdWZWNJbm5lcjExZmluaXNoX2dyb3dDc2Jvd3FaTjlTMzcyXzI0cnVzdF9kaWZmZXJlbnRpYWxfZ3Jvd3RoBHdfUk52TXM0X050Q3M1SkhmZVdlUUsweF81YWxsb2M3cmF3X3ZlY0lOdEI1XzZSYXdWZWNOdENzYm93cVpOOVMzNzJfMjRydXN0X2RpZmZlcmVudGlhbF9ncm93dGgxMUFuYXN0b21vc2lzRThncm93X29uZUJPXwVvX1JOdk1zNF9OdENzNUpIZmVXZVFLMHhfNWFsbG9jN3Jhd192ZWNJTnRCNV82UmF3VmVjTnRDc2Jvd3FaTjlTMzcyXzI0cnVzdF9kaWZmZXJlbnRpYWxfZ3Jvd3RoNE5vZGVFOGdyb3dfb25lQk9fBm9fUk52TXM0X050Q3M1SkhmZVdlUUsweF81YWxsb2M3cmF3X3ZlY0lOdEI1XzZSYXdWZWNOdENzYm93cVpOOVMzNzJfMjRydXN0X2RpZmZlcmVudGlhbF9ncm93dGg0UGF0aEU4Z3Jvd19vbmVCT18HaV9STnZNczRfTnRDczVKSGZlV2VRSzB4XzVhbGxvYzdyYXdfdmVjSU50QjVfNlJhd1ZlY1RqakVFOGdyb3dfb25lQ3Nib3dxWk45UzM3Ml8yNHJ1c3RfZGlmZmVyZW50aWFsX2dyb3d0aAhmX1JOdk1zNF9OdENzNUpIZmVXZVFLMHhfNWFsbG9jN3Jhd192ZWNJTnRCNV82UmF3VmVjZkU4Z3Jvd19vbmVDc2Jvd3FaTjlTMzcyXzI0cnVzdF9kaWZmZXJlbnRpYWxfZ3Jvd3RoCQ9jb21wdXRlX3dvcm1faWsKKGdlbmVyYXRlX2RpZmZlcmVudGlhbF9ncm93dGhfdmFzY3VsYXR1cmULEWdldF9pa19vdXRwdXRfbGVuDBFnZXRfaWtfb3V0cHV0X3B0cg0VZ2V0X3Jlc3VsdF9idWZmZXJfbGVuDhVnZXRfcmVzdWx0X2J1ZmZlcl9wdHIPKl9STnZDczVmR0hqeldYUmF2XzdfX19ydXN0YzEyX19fcnVzdF9hbGxvYxAsX1JOdkNzNWZHSGp6V1hSYXZfN19fX3J1c3RjMTRfX19ydXN0X2RlYWxsb2MRLF9STnZDczVmR0hqeldYUmF2XzdfX19ydXN0YzE0X19fcnVzdF9yZWFsbG9jEkFfUk52Q3M1ZkdIanpXWFJhdl83X19fcnVzdGMzNV9fX3J1c3Rfbm9fYWxsb2Nfc2hpbV9pc191bnN0YWJsZV92MhMwX1JOdkNzNWZHSGp6V1hSYXZfN19fX3J1c3RjMThfX19ydXN0X3N0YXJ0X3BhbmljFGFfUklOdk50Q3M0TklleHdWMUZHWF80Y29yZTNwdHI5ZHJvcF9nbHVlTnROdENzNUpIZmVXZVFLMHhfNWFsbG9jNnN0cmluZzZTdHJpbmdFQ3NpdVN3bW9RcjA4Y18zc3RkFXJfUklOdk50Q3M0TklleHdWMUZHWF80Y29yZTNwdHI5ZHJvcF9nbHVlTnROdk50Q3NpdVN3bW9RcjA4Y18zc3RkOXBhbmlja2luZzEzcGFuaWNfaGFuZGxlcjE5Rm9ybWF0U3RyaW5nUGF5bG9hZEVCSF8WhAFfUklOdk52TXMyX050Q3M1SkhmZVdlUUsweF81YWxsb2M3cmF3X3ZlY0lOdEI4XzExUmF3VmVjSW5uZXJwRTdyZXNlcnZlMjFkb19yZXNlcnZlX2FuZF9oYW5kbGVOdE50QmFfNWFsbG9jNkdsb2JhbEVDc2l1U3dtb1FyMDhjXzNzdGQXZF9SSU52TnROdENzaXVTd21vUXIwOGNfM3N0ZDNzeXM5YmFja3RyYWNlMjZfX19ydXN0X2VuZF9zaG9ydF9iYWNrdHJhY2VOQ052TnRCNl81YWxsb2M4cnVzdF9vb20wekVCNl8YLV9STkNOdk50Q3NpdVN3bW9RcjA4Y18zc3RkNWFsbG9jOHJ1c3Rfb29tMEI1XxluX1JJTnZOdE50Q3NpdVN3bW9RcjA4Y18zc3RkM3N5czliYWNrdHJhY2UyNl9fX3J1c3RfZW5kX3Nob3J0X2JhY2t0cmFjZU5DTnZOdEI2XzlwYW5pY2tpbmcxM3BhbmljX2hhbmRsZXIwekVCNl8aN19STkNOdk50Q3NpdVN3bW9RcjA4Y18zc3RkOXBhbmlja2luZzEzcGFuaWNfaGFuZGxlcjBCNV8bV19STnZNczVfTnRDczVKSGZlV2VRSzB4XzVhbGxvYzdyYXdfdmVjTnRCNV8xMVJhd1ZlY0lubmVyMTFmaW5pc2hfZ3Jvd0NzaXVTd21vUXIwOGNfM3N0ZBwzX1JOdk50Q3NpdVN3bW9RcjA4Y18zc3RkOXBhbmlja2luZzE1cGFuaWNfd2l0aF9ob29rHThfUk52TnRDc2l1U3dtb1FyMDhjXzNzdGQ1YWxsb2MyNGRlZmF1bHRfYWxsb2NfZXJyb3JfaG9vax4nX1JOdkNzNWZHSGp6V1hSYXZfN19fX3J1c3RjMTBydXN0X3BhbmljHylfUk52Q3M1ZkdIanpXWFJhdl83X19fcnVzdGMxMV9fX3JkbF9hbGxvYyBnX1JOdk1zMF9OdENzYnc2NEl3N1c5SG5fOGRsbWFsbG9jOGRsbWFsbG9jSU50QjVfOERsbWFsbG9jTnROdEI3XzNzeXM2U3lzdGVtRThtZW1hbGlnbkNzaXVTd21vUXIwOGNfM3N0ZCFlX1JOdk1zMF9OdENzYnc2NEl3N1c5SG5fOGRsbWFsbG9jOGRsbWFsbG9jSU50QjVfOERsbWFsbG9jTnROdEI3XzNzeXM2U3lzdGVtRTZtYWxsb2NDc2l1U3dtb1FyMDhjXzNzdGQiKl9STnZDczVmR0hqeldYUmF2XzdfX19ydXN0YzEyX19fcnVzdF9hYm9ydCMrX1JOdkNzNWZHSGp6V1hSYXZfN19fX3J1c3RjMTNfX19yZGxfZGVhbGxvYyRjX1JOdk1zMF9OdENzYnc2NEl3N1c5SG5fOGRsbWFsbG9jOGRsbWFsbG9jSU50QjVfOERsbWFsbG9jTnROdEI3XzNzeXM2U3lzdGVtRTRmcmVlQ3NpdVN3bW9RcjA4Y18zc3RkJStfUk52Q3M1ZkdIanpXWFJhdl83X19fcnVzdGMxM19fX3JkbF9yZWFsbG9jJmxfUk52TXMwX050Q3NidzY0SXc3VzlIbl84ZGxtYWxsb2M4ZGxtYWxsb2NJTnRCNV84RGxtYWxsb2NOdE50QjdfM3N5czZTeXN0ZW1FMTJ1bmxpbmtfY2h1bmtDc2l1U3dtb1FyMDhjXzNzdGQnbV9STnZNczBfTnRDc2J3NjRJdzdXOUhuXzhkbG1hbGxvYzhkbG1hbGxvY0lOdEI1XzhEbG1hbGxvY050TnRCN18zc3lzNlN5c3RlbUUxM2Rpc3Bvc2VfY2h1bmtDc2l1U3dtb1FyMDhjXzNzdGQoLl9STnZDczVmR0hqeldYUmF2XzdfX19ydXN0YzE3cnVzdF9iZWdpbl91bndpbmQpOF9STnZDczVmR0hqeldYUmF2XzdfX19ydXN0YzI2X19fcnVzdF9hbGxvY19lcnJvcl9oYW5kbGVyKidfUk52TnRDc2l1U3dtb1FyMDhjXzNzdGQ1YWxsb2M4cnVzdF9vb20rcl9STnZNczBfTnRDc2J3NjRJdzdXOUhuXzhkbG1hbGxvYzhkbG1hbGxvY0lOdEI1XzhEbG1hbGxvY050TnRCN18zc3lzNlN5c3RlbUUxOGluc2VydF9sYXJnZV9jaHVua0NzaXVTd21vUXIwOGNfM3N0ZCw6X1JOdk50TnRDc2l1U3dtb1FyMDhjXzNzdGQ5cGFuaWNraW5nMTFwYW5pY19jb3VudDhpbmNyZWFzZS1nX1JOdlhOdENzNE5JZXh3VjFGR1hfNGNvcmUzYW55TnROdENzNUpIZmVXZVFLMHhfNWFsbG9jNnN0cmluZzZTdHJpbmdOdEIyXzNBbnk3dHlwZV9pZENzaXVTd21vUXIwOGNfM3N0ZC5DX1JOdlhOdENzNE5JZXh3VjFGR1hfNGNvcmUzYW55UmVOdEIyXzNBbnk3dHlwZV9pZENzaXVTd21vUXIwOGNfM3N0ZC94X1JOdlhzMF9Odk50Q3NpdVN3bW9RcjA4Y18zc3RkOXBhbmlja2luZzEzcGFuaWNfaGFuZGxlck50QjVfMTlGb3JtYXRTdHJpbmdQYXlsb2FkTnROdENzNE5JZXh3VjFGR1hfNGNvcmUzZm10N0Rpc3BsYXkzZm10MH1fUk52WHMxX052TnRDc2l1U3dtb1FyMDhjXzNzdGQ5cGFuaWNraW5nMTNwYW5pY19oYW5kbGVyTnRCNV8xNlN0YXRpY1N0clBheWxvYWROdE50Q3M0TklleHdWMUZHWF80Y29yZTVwYW5pYzEyUGFuaWNQYXlsb2FkM2dldDGAAV9STnZYczFfTnZOdENzaXVTd21vUXIwOGNfM3N0ZDlwYW5pY2tpbmcxM3BhbmljX2hhbmRsZXJOdEI1XzE2U3RhdGljU3RyUGF5bG9hZE50TnRDczROSWV4d1YxRkdYXzRjb3JlNXBhbmljMTJQYW5pY1BheWxvYWQ2YXNfc3RyMoIBX1JOdlhzMV9Odk50Q3NpdVN3bW9RcjA4Y18zc3RkOXBhbmlja2luZzEzcGFuaWNfaGFuZGxlck50QjVfMTZTdGF0aWNTdHJQYXlsb2FkTnROdENzNE5JZXh3VjFGR1hfNGNvcmU1cGFuaWMxMlBhbmljUGF5bG9hZDh0YWtlX2JveDN1X1JOdlhzMl9Odk50Q3NpdVN3bW9RcjA4Y18zc3RkOXBhbmlja2luZzEzcGFuaWNfaGFuZGxlck50QjVfMTZTdGF0aWNTdHJQYXlsb2FkTnROdENzNE5JZXh3VjFGR1hfNGNvcmUzZm10N0Rpc3BsYXkzZm10NF5fUk52WHNaX050Q3M1SkhmZVdlUUsweF81YWxsb2M2c3RyaW5nTnRCNV82U3RyaW5nTnROdENzNE5JZXh3VjFGR1hfNGNvcmUzZm10NVdyaXRlMTB3cml0ZV9jaGFyNVxfUk52WHNaX050Q3M1SkhmZVdlUUsweF81YWxsb2M2c3RyaW5nTnRCNV82U3RyaW5nTnROdENzNE5JZXh3VjFGR1hfNGNvcmUzZm10NVdyaXRlOXdyaXRlX3N0cjZ/X1JOdlhzX052TnRDc2l1U3dtb1FyMDhjXzNzdGQ5cGFuaWNraW5nMTNwYW5pY19oYW5kbGVyTnRCNF8xOUZvcm1hdFN0cmluZ1BheWxvYWROdE50Q3M0TklleHdWMUZHWF80Y29yZTVwYW5pYzEyUGFuaWNQYXlsb2FkM2dldDeEAV9STnZYc19Odk50Q3NpdVN3bW9RcjA4Y18zc3RkOXBhbmlja2luZzEzcGFuaWNfaGFuZGxlck50QjRfMTlGb3JtYXRTdHJpbmdQYXlsb2FkTnROdENzNE5JZXh3VjFGR1hfNGNvcmU1cGFuaWMxMlBhbmljUGF5bG9hZDh0YWtlX2JveDh1X1JOdllJTnROdk50Q3NpdVN3bW9RcjA4Y18zc3RkOXBhbmlja2luZzExYmVnaW5fcGFuaWM3UGF5bG9hZFJlRU50TnRDczROSWV4d1YxRkdYXzRjb3JlNXBhbmljMTJQYW5pY1BheWxvYWQ2YXNfc3RyQjlfOWhfUk52WU50TnRDczVKSGZlV2VRSzB4XzVhbGxvYzZzdHJpbmc2U3RyaW5nTnROdENzNE5JZXh3VjFGR1hfNGNvcmUzZm10NVdyaXRlOXdyaXRlX2ZtdENzaXVTd21vUXIwOGNfM3N0ZDpFX1JOdlhzX050Q3NidzY0SXc3VzlIbl84ZGxtYWxsb2Mzc3lzTnRCNF82U3lzdGVtTnRCNl85QWxsb2NhdG9yNWFsbG9jOzBfUk52TnRDczVKSGZlV2VRSzB4XzVhbGxvYzdyYXdfdmVjMTJoYW5kbGVfZXJyb3I8NF9STnZOdENzNUpIZmVXZVFLMHhfNWFsbG9jNWFsbG9jMThoYW5kbGVfYWxsb2NfZXJyb3I9NV9STnZOdENzNUpIZmVXZVFLMHhfNWFsbG9jN3Jhd192ZWMxN2NhcGFjaXR5X292ZXJmbG93PilfUk52TnRDczROSWV4d1YxRkdYXzRjb3JlOXBhbmlja2luZzVwYW5pYz84X1JOdlhzMWlfTnRDczROSWV4d1YxRkdYXzRjb3JlM2ZtdFJlTnRCNl83RGlzcGxheTNmbXRCOF9AI19STnZOdENzNE5JZXh3VjFGR1hfNGNvcmUzZm10NXdyaXRlQS1fUk52TnRDczROSWV4d1YxRkdYXzRjb3JlOXBhbmlja2luZzlwYW5pY19mbXRCN19STnZOdENzNE5JZXh3VjFGR1hfNGNvcmU5cGFuaWNraW5nMThwYW5pY19ib3VuZHNfY2hlY2tDPl9STnZNc2FfTnRDczROSWV4d1YxRkdYXzRjb3JlM2ZtdE50QjVfOUZvcm1hdHRlcjEycGFkX2ludGVncmFsRDVfUk52TnROdENzNE5JZXh3VjFGR1hfNGNvcmUzc3RyNWNvdW50MTRkb19jb3VudF9jaGFyc0VOX1JOdk52TXNhX050Q3M0TklleHdWMUZHWF80Y29yZTNmbXROdEI3XzlGb3JtYXR0ZXIxMnBhZF9pbnRlZ3JhbDEyd3JpdGVfcHJlZml4RjRfUk52TXNhX050Q3M0TklleHdWMUZHWF80Y29yZTNmbXROdEI1XzlGb3JtYXR0ZXIzcGFkRzpfUk52TXNhX050Q3M0TklleHdWMUZHWF80Y29yZTNmbXROdEI1XzlGb3JtYXR0ZXI5d3JpdGVfc3RySD9fUk52WHM4X050TnROdENzNE5JZXh3VjFGR1hfNGNvcmUzZm10M251bTNpbXBtTnRCOV83RGlzcGxheTNmbXRJNl9STnZOdENzNE5JZXh3VjFGR1hfNGNvcmU0Y2VsbDIycGFuaWNfYWxyZWFkeV9ib3Jyb3dlZEpOX1JOdlhzcl9OdENzNE5JZXh3VjFGR1hfNGNvcmU0Y2VsbE50QjVfMTRCb3Jyb3dNdXRFcnJvck50TnRCN18zZm10N0Rpc3BsYXkzZm10Sz5fUk52TnRDczROSWV4d1YxRkdYXzRjb3JlNGNlbGwzMHBhbmljX2FscmVhZHlfbXV0YWJseV9ib3Jyb3dlZExLX1JOdlhzcV9OdENzNE5JZXh3VjFGR1hfNGNvcmU0Y2VsbE50QjVfMTFCb3Jyb3dFcnJvck50TnRCN18zZm10N0Rpc3BsYXkzZm10TS9fUk52TnRDczROSWV4d1YxRkdYXzRjb3JlNm9wdGlvbjEzZXhwZWN0X2ZhaWxlZE5LX1JOdk50TnRDczROSWV4d1YxRkdYXzRjb3JlOXBhbmlja2luZzExcGFuaWNfY29uc3QyM3BhbmljX2NvbnN0X2Rpdl9ieV96ZXJvT0tfUk52TnROdENzNE5JZXh3VjFGR1hfNGNvcmU5cGFuaWNraW5nMTFwYW5pY19jb25zdDIzcGFuaWNfY29uc3RfcmVtX2J5X3plcm9QWl9STnZOdE50TnRDczRXZnFTNkY1UE5tXzE3Y29tcGlsZXJfYnVpbHRpbnM0bWF0aDlsaWJtX21hdGgxNHJlbV9waW8yX2xhcmdlMTRyZW1fcGlvMl9sYXJnZVFEX1JOdk50TnROdENzNFdmcVM2RjVQTm1fMTdjb21waWxlcl9idWlsdGluczRtYXRoOWxpYm1fbWF0aDRjb3NmNGNvc2ZSBGNvc2ZTRl9STnZOdE50TnRDczRXZnFTNkY1UE5tXzE3Y29tcGlsZXJfYnVpbHRpbnM0bWF0aDlsaWJtX21hdGg1YXRhbmY1YXRhbmZUSF9STnZOdE50TnRDczRXZnFTNkY1UE5tXzE3Y29tcGlsZXJfYnVpbHRpbnM0bWF0aDlsaWJtX21hdGg2YXRhbjJmNmF0YW4yZlUGYXRhbjJmVkRfUk52TnROdE50Q3M0V2ZxUzZGNVBObV8xN2NvbXBpbGVyX2J1aWx0aW5zNG1hdGg5bGlibV9tYXRoNHNpbmY0c2luZlcEc2luZgcSAQAPX19zdGFja19wb2ludGVyCRECAAcucm9kYXRhAQUuZGF0YQBNCXByb2R1Y2VycwIIbGFuZ3VhZ2UBBFJ1c3QADHByb2Nlc3NlZC1ieQEFcnVzdGMdMS45OS4xICg1OGNmOGY5YzMgMjAyNi0xMC0xMykAlAEPdGFyZ2V0X2ZlYXR1cmVzCCsLYnVsay1tZW1vcnkrD2J1bGstbWVtb3J5LW9wdCsWY2FsbC1pbmRpcmVjdC1vdmVybG9uZysKbXVsdGl2YWx1ZSsPbXV0YWJsZS1nbG9iYWxzKxNub250cmFwcGluZy1mcHRvaW50Kw9yZWZlcmVuY2UtdHlwZXMrCHNpZ24tZXh0";
+    var rustWasmInstance = null;
+
+    async function initRustWasm() {
+      if (rustWasmInstance) return rustWasmInstance;
+      try {
+        var binaryString = atob(RUST_WASM_BASE64.trim());
+        var len = binaryString.length;
+        var bytes = new Uint8Array(len);
+        for (var i = 0; i < len; i++) {
+          bytes[i] = binaryString.charCodeAt(i);
+        }
+        var wasmResult = await WebAssembly.instantiate(bytes, {});
+        rustWasmInstance = wasmResult.instance;
+        console.log("✓ Rust WebAssembly 運算模組已啟動 (Differential Growth & IK Active)");
+        return rustWasmInstance;
+      } catch (err) {
+        console.warn("WebAssembly 加載提示 (使用內建備援):", err);
+        return null;
+      }
+    }
+
+    // =========================================================================
+    // 程序化高階生醫紋理生成器：立體管狀微分生長微血管網絡 (3D Tubular Protruding Vasculature)
+    // 由 Rust WebAssembly 執行高階多體排斥與生長演算
+    // 生成更粗、具備管狀埋入感、在體表立體凸出上半部管壁的鮮紅色網狀微血管系統 (含立體 Bump 物理凸起)
+    // =========================================================================
+    async function createDifferentialGrowthVascularTexture() {
+      // 1. 顏色與自發光貼圖 (Color & Emissive Map)
+      var canvas = document.createElement('canvas');
+      canvas.width = 2048;
+      canvas.height = 1024;
+      var ctx = canvas.getContext('2d');
+
+      // 2. 物理立體凸起高度貼圖 (Physical 3D Relief Bump Map)
+      var bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = 2048;
+      bumpCanvas.height = 1024;
+      var bumpCtx = bumpCanvas.getContext('2d');
+
+      var width = 2048;
+      var height = 1024;
+
+      // -----------------------------------------------------------------------
+      // (1) 基底肉質：溫潤粉紅與活體皮下微血管床基色
+      // -----------------------------------------------------------------------
+      var grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0.0, '#f9a8d4');  // 背側溫潤粉肉
+      grad.addColorStop(0.25, '#fb7185'); // 側腹毛細血管豐富帶
+      grad.addColorStop(0.75, '#f43f5e'); // 腹側深粉紅微血管叢
+      grad.addColorStop(1.0, '#fda4af');  // 腹足爬行面粉嫩肉質
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      // 皮下微血管床瀰漫暈染
+      for (var b = 0; b < 2400; b++) {
+        var bx = Math.random() * width;
+        var by = Math.random() * height;
+        var br = 4 + Math.random() * 18;
+        ctx.fillStyle = 'rgba(239, 35, 60, ' + (0.04 + Math.random() * 0.07) + ')';
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Bump 地表基準面 (高度 0 = 黑)
+      bumpCtx.fillStyle = '#000000';
+      bumpCtx.fillRect(0, 0, width, height);
+
+      // -----------------------------------------------------------------------
+      // (2) 呼叫 Rust WebAssembly 執行高階微分生長物理模擬
+      // -----------------------------------------------------------------------
+      var wasm = rustWasmInstance || (await initRustWasm());
+      var paths = [];
+      var anastomoses = [];
+
+      if (wasm && wasm.exports.generate_differential_growth_vasculature) {
+        var t0 = performance.now();
+        var bufLen = wasm.exports.generate_differential_growth_vasculature(Date.now() & 0x7fffffff);
+        var ptr = wasm.exports.get_result_buffer_ptr();
+        var mem = new Float32Array(wasm.exports.memory.buffer, ptr, bufLen);
+
+        var numPaths = Math.round(mem[0]);
+        var offset = 1;
+        for (var p = 0; p < numPaths; p++) {
+          var numNodes = Math.round(mem[offset++]);
+          var order = Math.round(mem[offset++]); // 0: 主幹粗管, 1: 分枝管, 2: 網狀細管
+          var pathNodes = [];
+          for (var n = 0; n < numNodes; n++) {
+            pathNodes.push({ x: mem[offset++], y: mem[offset++] });
+          }
+          paths.push({ nodes: pathNodes, order: order });
+        }
+
+        var numAnastomoses = Math.round(mem[offset++]);
+        for (var a = 0; a < numAnastomoses; a++) {
+          anastomoses.push({
+            x1: mem[offset++],
+            y1: mem[offset++],
+            cpx: mem[offset++],
+            cpy: mem[offset++],
+            x2: mem[offset++],
+            y2: mem[offset++],
+            isCapillary: Math.round(mem[offset++])
+          });
+        }
+        var dt = performance.now() - t0;
+        console.log("✓ Rust WASM 立體管狀微血管微分生長運算完成！耗時: " + dt.toFixed(2) + " ms, 體表管路數: " + paths.length + ", 網狀吻合支: " + anastomoses.length);
+      } else {
+        // Fallback generator if WASM unavailable
+        var numSeedPaths = 18;
+        for (var p = 0; p < numSeedPaths; p++) {
+          var path = [];
+          var baseY = (p + 0.5) * (height / numSeedPaths);
+          var numNodes = 24;
+          for (var n = 0; n < numNodes; n++) {
+            var x = (n / (numNodes - 1)) * (width - 60) + 30;
+            var y = baseY + (Math.random() - 0.5) * 20;
+            path.push({ x: x, y: y });
+          }
+          paths.push({ nodes: path, order: (p % 2 === 0 ? 0 : 1) });
+        }
+      }
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      bumpCtx.lineCap = 'round';
+      bumpCtx.lineJoin = 'round';
+
+      // -----------------------------------------------------------------------
+      // (3) 物理立體 Bump 貼圖繪製：產生凸出體表上半部的半圓柱高度曲線
+      // -----------------------------------------------------------------------
+      // Bump 底部平滑過渡斜坡 (基底管座)
+      for (var pi = 0; pi < paths.length; pi++) {
+        var pNodes = paths[pi].nodes;
+        if (pNodes.length < 2) continue;
+        var ord = paths[pi].order;
+        bumpCtx.strokeStyle = 'rgba(110, 110, 110, 0.45)';
+        bumpCtx.lineWidth = ord === 0 ? 24.0 : (ord === 1 ? 16.0 : 10.0);
+        bumpCtx.beginPath();
+        bumpCtx.moveTo(pNodes[0].x, pNodes[0].y);
+        for (var i = 1; i < pNodes.length - 1; i++) {
+          var xc = (pNodes[i].x + pNodes[i + 1].x) * 0.5;
+          var yc = (pNodes[i].y + pNodes[i + 1].y) * 0.5;
+          bumpCtx.quadraticCurveTo(pNodes[i].x, pNodes[i].y, xc, yc);
+        }
+        bumpCtx.lineTo(pNodes[pNodes.length - 1].x, pNodes[pNodes.length - 1].y);
+        bumpCtx.stroke();
+      }
+
+      // Bump 吻合管基底
+      for (var a = 0; a < anastomoses.length; a++) {
+        var an = anastomoses[a];
+        bumpCtx.strokeStyle = 'rgba(110, 110, 110, 0.45)';
+        bumpCtx.lineWidth = 10.0;
+        bumpCtx.beginPath();
+        bumpCtx.moveTo(an.x1, an.y1);
+        bumpCtx.quadraticCurveTo(an.cpx, an.cpy, an.x2, an.y2);
+        bumpCtx.stroke();
+      }
+
+      // Bump 半圓管側身弧形拱面 (升起高度)
+      for (var pi = 0; pi < paths.length; pi++) {
+        var pNodes = paths[pi].nodes;
+        if (pNodes.length < 2) continue;
+        var ord = paths[pi].order;
+        bumpCtx.strokeStyle = 'rgba(215, 215, 215, 0.75)';
+        bumpCtx.lineWidth = ord === 0 ? 15.0 : (ord === 1 ? 10.0 : 6.5);
+        bumpCtx.beginPath();
+        bumpCtx.moveTo(pNodes[0].x, pNodes[0].y);
+        for (var i = 1; i < pNodes.length - 1; i++) {
+          var xc = (pNodes[i].x + pNodes[i + 1].x) * 0.5;
+          var yc = (pNodes[i].y + pNodes[i + 1].y) * 0.5;
+          bumpCtx.quadraticCurveTo(pNodes[i].x, pNodes[i].y, xc, yc);
+        }
+        bumpCtx.lineTo(pNodes[pNodes.length - 1].x, pNodes[pNodes.length - 1].y);
+        bumpCtx.stroke();
+      }
+
+      for (var a = 0; a < anastomoses.length; a++) {
+        var an = anastomoses[a];
+        bumpCtx.strokeStyle = 'rgba(215, 215, 215, 0.75)';
+        bumpCtx.lineWidth = 6.5;
+        bumpCtx.beginPath();
+        bumpCtx.moveTo(an.x1, an.y1);
+        bumpCtx.quadraticCurveTo(an.cpx, an.cpy, an.x2, an.y2);
+        bumpCtx.stroke();
+      }
+
+      // Bump 圓管脊頂最高點 (純白 = 最高凸起峰值)
+      for (var pi = 0; pi < paths.length; pi++) {
+        var pNodes = paths[pi].nodes;
+        if (pNodes.length < 2) continue;
+        var ord = paths[pi].order;
+        bumpCtx.strokeStyle = '#ffffff';
+        bumpCtx.lineWidth = ord === 0 ? 7.0 : (ord === 1 ? 4.8 : 3.0);
+        bumpCtx.beginPath();
+        bumpCtx.moveTo(pNodes[0].x, pNodes[0].y);
+        for (var i = 1; i < pNodes.length - 1; i++) {
+          var xc = (pNodes[i].x + pNodes[i + 1].x) * 0.5;
+          var yc = (pNodes[i].y + pNodes[i + 1].y) * 0.5;
+          bumpCtx.quadraticCurveTo(pNodes[i].x, pNodes[i].y, xc, yc);
+        }
+        bumpCtx.lineTo(pNodes[pNodes.length - 1].x, pNodes[pNodes.length - 1].y);
+        bumpCtx.stroke();
+      }
+
+      for (var a = 0; a < anastomoses.length; a++) {
+        var an = anastomoses[a];
+        bumpCtx.strokeStyle = '#ffffff';
+        bumpCtx.lineWidth = 3.0;
+        bumpCtx.beginPath();
+        bumpCtx.moveTo(an.x1, an.y1);
+        bumpCtx.quadraticCurveTo(an.cpx, an.cpy, an.x2, an.y2);
+        bumpCtx.stroke();
+      }
+
+      // -----------------------------------------------------------------------
+      // (4) 顏色貼圖繪製：更粗、立體管狀半圓柱着色與圓管高光
+      // -----------------------------------------------------------------------
+
+      // [階層 1] 管子埋在體表邊緣的接觸陰影溝槽 (Ambient Occlusion Sulcus)
+      // 關鍵特徵：管子半埋入皮膚時兩側產生的微陰影溝，大幅強化立體管狀埋入感！
+      for (var pi = 0; pi < paths.length; pi++) {
+        var pNodes = paths[pi].nodes;
+        if (pNodes.length < 2) continue;
+        var ord = paths[pi].order;
+        ctx.strokeStyle = 'rgba(55, 6, 15, 0.55)'; // 深色皮下陰影凹溝
+        ctx.lineWidth = ord === 0 ? 25.0 : (ord === 1 ? 16.5 : 11.0);
+        ctx.beginPath();
+        ctx.moveTo(pNodes[0].x, pNodes[0].y);
+        for (var i = 1; i < pNodes.length - 1; i++) {
+          var xc = (pNodes[i].x + pNodes[i + 1].x) * 0.5;
+          var yc = (pNodes[i].y + pNodes[i + 1].y) * 0.5;
+          ctx.quadraticCurveTo(pNodes[i].x, pNodes[i].y, xc, yc);
+        }
+        ctx.lineTo(pNodes[pNodes.length - 1].x, pNodes[pNodes.length - 1].y);
+        ctx.stroke();
+      }
+
+      for (var a = 0; a < anastomoses.length; a++) {
+        var an = anastomoses[a];
+        ctx.strokeStyle = 'rgba(55, 6, 15, 0.50)';
+        ctx.lineWidth = 11.0;
+        ctx.beginPath();
+        ctx.moveTo(an.x1, an.y1);
+        ctx.quadraticCurveTo(an.cpx, an.cpy, an.x2, an.y2);
+        ctx.stroke();
+      }
+
+      // [階層 2] 立體管身外壁過渡層 (Cylindrical Outer Wall)
+      for (var pi = 0; pi < paths.length; pi++) {
+        var pNodes = paths[pi].nodes;
+        if (pNodes.length < 2) continue;
+        var ord = paths[pi].order;
+        ctx.strokeStyle = '#831843'; // 醇厚深紅管壁底層
+        ctx.lineWidth = ord === 0 ? 19.0 : (ord === 1 ? 12.5 : 8.5);
+        ctx.beginPath();
+        ctx.moveTo(pNodes[0].x, pNodes[0].y);
+        for (var i = 1; i < pNodes.length - 1; i++) {
+          var xc = (pNodes[i].x + pNodes[i + 1].x) * 0.5;
+          var yc = (pNodes[i].y + pNodes[i + 1].y) * 0.5;
+          ctx.quadraticCurveTo(pNodes[i].x, pNodes[i].y, xc, yc);
+        }
+        ctx.lineTo(pNodes[pNodes.length - 1].x, pNodes[pNodes.length - 1].y);
+        ctx.stroke();
+      }
+
+      for (var a = 0; a < anastomoses.length; a++) {
+        var an = anastomoses[a];
+        ctx.strokeStyle = '#831843';
+        ctx.lineWidth = 8.5;
+        ctx.beginPath();
+        ctx.moveTo(an.x1, an.y1);
+        ctx.quadraticCurveTo(an.cpx, an.cpy, an.x2, an.y2);
+        ctx.stroke();
+      }
+
+      // [階層 3] 立體半圓管凸起拱面鮮紅血肉 (Arterial Cylinder Body)
+      for (var pi = 0; pi < paths.length; pi++) {
+        var pNodes = paths[pi].nodes;
+        if (pNodes.length < 2) continue;
+        var ord = paths[pi].order;
+        ctx.strokeStyle = '#dc2626'; // 飽和血色管身
+        ctx.lineWidth = ord === 0 ? 13.0 : (ord === 1 ? 8.5 : 5.8);
+        ctx.beginPath();
+        ctx.moveTo(pNodes[0].x, pNodes[0].y);
+        for (var i = 1; i < pNodes.length - 1; i++) {
+          var xc = (pNodes[i].x + pNodes[i + 1].x) * 0.5;
+          var yc = (pNodes[i].y + pNodes[i + 1].y) * 0.5;
+          ctx.quadraticCurveTo(pNodes[i].x, pNodes[i].y, xc, yc);
+        }
+        ctx.lineTo(pNodes[pNodes.length - 1].x, pNodes[pNodes.length - 1].y);
+        ctx.stroke();
+      }
+
+      for (var a = 0; a < anastomoses.length; a++) {
+        var an = anastomoses[a];
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 5.8;
+        ctx.beginPath();
+        ctx.moveTo(an.x1, an.y1);
+        ctx.quadraticCurveTo(an.cpx, an.cpy, an.x2, an.y2);
+        ctx.stroke();
+      }
+
+      // [階層 4] 體表凸出管子的上半部鮮紅核心 (Protruding Upper Tube Core)
+      // 極度醒目的鮮紅色，粗且充滿流動充血感
+      for (var pi = 0; pi < paths.length; pi++) {
+        var pNodes = paths[pi].nodes;
+        if (pNodes.length < 2) continue;
+        var ord = paths[pi].order;
+        ctx.strokeStyle = '#ff0038'; // 高飽和鮮紅動脈核心血色
+        ctx.lineWidth = ord === 0 ? 8.5 : (ord === 1 ? 5.5 : 3.8);
+        ctx.beginPath();
+        ctx.moveTo(pNodes[0].x, pNodes[0].y);
+        for (var i = 1; i < pNodes.length - 1; i++) {
+          var xc = (pNodes[i].x + pNodes[i + 1].x) * 0.5;
+          var yc = (pNodes[i].y + pNodes[i + 1].y) * 0.5;
+          ctx.quadraticCurveTo(pNodes[i].x, pNodes[i].y, xc, yc);
+        }
+        ctx.lineTo(pNodes[pNodes.length - 1].x, pNodes[pNodes.length - 1].y);
+        ctx.stroke();
+      }
+
+      for (var a = 0; a < anastomoses.length; a++) {
+        var an = anastomoses[a];
+        ctx.strokeStyle = '#ff0038';
+        ctx.lineWidth = 3.8;
+        ctx.beginPath();
+        ctx.moveTo(an.x1, an.y1);
+        ctx.quadraticCurveTo(an.cpx, an.cpy, an.x2, an.y2);
+        ctx.stroke();
+      }
+
+      // [階層 5] 凸出半圓管頂端的濕潤柱面高光 (Cylindrical Specular Ridge Highlight)
+      // 關鍵特徵：沿著凸出圓管頂峰綿延的細長濕潤光斑，視覺上產生極為真實的管狀 3D 柱面立體感！
+      for (var pi = 0; pi < paths.length; pi++) {
+        var pNodes = paths[pi].nodes;
+        if (pNodes.length < 2) continue;
+        var ord = paths[pi].order;
+        ctx.strokeStyle = 'rgba(255, 238, 242, 0.92)'; // 濕潤管頂反光
+        ctx.lineWidth = ord === 0 ? 2.8 : (ord === 1 ? 1.8 : 1.2);
+        ctx.beginPath();
+        ctx.moveTo(pNodes[0].x, pNodes[0].y);
+        for (var i = 1; i < pNodes.length - 1; i++) {
+          var xc = (pNodes[i].x + pNodes[i + 1].x) * 0.5;
+          var yc = (pNodes[i].y + pNodes[i + 1].y) * 0.5;
+          ctx.quadraticCurveTo(pNodes[i].x, pNodes[i].y, xc, yc);
+        }
+        ctx.lineTo(pNodes[pNodes.length - 1].x, pNodes[pNodes.length - 1].y);
+        ctx.stroke();
+      }
+
+      for (var a = 0; a < anastomoses.length; a++) {
+        var an = anastomoses[a];
+        ctx.strokeStyle = 'rgba(255, 238, 242, 0.90)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(an.x1, an.y1);
+        ctx.quadraticCurveTo(an.cpx, an.cpy, an.x2, an.y2);
+        ctx.stroke();
+      }
+
+      var texColor = new THREE.CanvasTexture(canvas);
+      texColor.wrapS = THREE.RepeatWrapping;
+      texColor.wrapT = THREE.ClampToEdgeWrapping;
+      texColor.anisotropy = 8;
+
+      var texBump = new THREE.CanvasTexture(bumpCanvas);
+      texBump.wrapS = THREE.RepeatWrapping;
+      texBump.wrapT = THREE.ClampToEdgeWrapping;
+      texBump.anisotropy = 8;
+
+      return { map: texColor, bumpMap: texBump };
+    }
+
+
+    function createShellNormalTexture() {
+      var canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      var ctx = canvas.getContext('2d');
+
+      // 中性法線底色
+      ctx.fillStyle = 'rgb(128, 128, 255)';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // 石膏微晶解理紋路與螺旋生長線 (Spiral growth striae)
+      ctx.lineWidth = 1.6;
+      for (var i = 0; i < 45; i++) {
+        var y = (i / 45) * 512;
+        var rVal = 128 + Math.floor((Math.random() - 0.5) * 35);
+        var gVal = 128 + Math.floor((Math.random() - 0.5) * 35);
+        ctx.strokeStyle = 'rgb(' + rVal + ',' + gVal + ', 250)';
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (var x = 0; x <= 512; x += 32) {
+          ctx.lineTo(x, y + Math.sin(x * 0.04 + i) * 3.5);
+        }
+        ctx.stroke();
+      }
+
+      var tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    // =========================================================================
+    // 系統初始化 (Three.js 3D Setup)
+    // =========================================================================
+    async function init() {
+      var container = document.getElementById('canvas-container');
+      var w = container.clientWidth || (window.innerWidth - 415);
+      var h = container.clientHeight || window.innerHeight;
+
+      // 1. 場景
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x110e0b);
+      scene.fog = new THREE.FogExp2(0x110e0b, 0.00065);
+
+      // 2. 攝影機 (PerspectiveCamera)
+      camera = new THREE.PerspectiveCamera(45, w / h, 1, 6000);
+      camera.position.set(240, 270, 410);
+
+      // 3. 渲染器 (支援高階物理散射與抗鋸齒)
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      container.appendChild(renderer.domElement);
+
+      // 4. 軌道控制器 (OrbitControls - 保證不穿地底，支援真鳥瞰)
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.maxPolarAngle = Math.PI / 2 - 0.03; // 防止沉入地下
+      controls.minPolarAngle = 0.01;              // 支援 90 度完全垂直俯視
+      controls.minDistance = 30;
+      controls.maxDistance = 2500;
+      controls.target.set(0, 8, 0);
+
+      // 5. 光源配置 (重點襯托半透乳白石膏甲與內部血管紅暈)
+      setupLighting();
+
+      // 6. 生成程序化紋理
+      await initRustWasm();
+      var vascularResult = await createDifferentialGrowthVascularTexture();
+      sharedVascularTexture = vascularResult.map;
+      sharedVascularBumpTexture = vascularResult.bumpMap;
+      sharedShellNormalTexture = createShellNormalTexture();
+
+      // 7. 3D 大地鹽漠與乾裂地盤
+      createSaltTerrain();
+
+      // 8. 綠藻席群落
+      createAlgaePatches(22);
+
+      // 9. 建立寫實白蜃蠕蛇主體 (Wyrm3D)
+      mainWorm = new Wyrm3D(0, 0, false);
+
+      // 10. 暴雨粒子系統
+      setupRainSystem();
+
+      // 11. 地面水氣導引光圈
+      setupGuideBeacon();
+
+      // 12. 事件監聽
+      window.addEventListener('resize', onWindowResize, false);
+      renderer.domElement.addEventListener('pointermove', onPointerMove, false);
+      renderer.domElement.addEventListener('pointerdown', onPointerDown, false);
+
+      // 啟動動畫渲染主循環
+      animate();
+    }
+
+    // =========================================================================
+    // 光源配置
+    // =========================================================================
+    function setupLighting() {
+      ambientLight = new THREE.AmbientLight(0xe8e0d5, 0.65);
+      scene.add(ambientLight);
+
+      // 斜射金黃日光
+      dirLight = new THREE.DirectionalLight(0xfff7ea, 1.4);
+      dirLight.position.set(550, 750, 400);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 100;
+      dirLight.shadow.camera.far = 2000;
+      var d = 750;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0004;
+      scene.add(dirLight);
+
+      // 天空冷藍反光 (強烈襯托乳白微晶石膏的光學折射透射)
+      skyFillLight = new THREE.DirectionalLight(0x7dd3fc, 0.45);
+      skyFillLight.position.set(-450, 320, -350);
+      scene.add(skyFillLight);
+
+      // 腹側地表反射光 (使腹部微血管透射更富溫潤血色)
+      var groundWarmLight = new THREE.DirectionalLight(0xfca5a5, 0.22);
+      groundWarmLight.position.set(0, -200, 0);
+      scene.add(groundWarmLight);
+    }
+
+    // =========================================================================
+    // 程序化大地鹽漠地表 (Procedural Salt Flats Terrain)
+    // =========================================================================
+    function createSaltTerrain() {
+      var canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 1024;
+      var ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#2b231c';
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      var points = [];
+      for (var i = 0; i < 75; i++) {
+        points.push({ x: Math.random() * 1024, y: Math.random() * 1024 });
+      }
+
+      ctx.strokeStyle = 'rgba(240, 243, 248, 0.32)';
+      ctx.lineWidth = 3.2;
+      for (var p1 = 0; p1 < points.length; p1++) {
+        for (var p2 = p1 + 1; p2 < points.length; p2++) {
+          var dx = points[p1].x - points[p2].x;
+          var dy = points[p1].y - points[p2].y;
+          var dist = Math.hypot(dx, dy);
+          if (dist < 145) {
+            ctx.beginPath();
+            ctx.moveTo(points[p1].x, points[p1].y);
+            ctx.lineTo(points[p2].x, points[p2].y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      for (var n = 0; n < 5500; n++) {
+        var nx = Math.random() * 1024;
+        var ny = Math.random() * 1024;
+        var alpha = Math.random() * 0.22;
+        ctx.fillStyle = 'rgba(255, 255, 255, ' + alpha + ')';
+        ctx.fillRect(nx, ny, 2, 2);
+      }
+
+      var saltTexture = new THREE.CanvasTexture(canvas);
+      saltTexture.wrapS = THREE.RepeatWrapping;
+      saltTexture.wrapT = THREE.RepeatWrapping;
+      saltTexture.repeat.set(9, 9);
+
+      var geo = new THREE.PlaneGeometry(3200, 3200, 70, 70);
+      geo.rotateX(-Math.PI / 2);
+
+      var posAttr = geo.attributes.position;
+      for (var v = 0; v < posAttr.count; v++) {
+        var vx = posAttr.getX(v);
+        var vz = posAttr.getZ(v);
+        var elevation = Math.sin(vx * 0.0025) * Math.cos(vz * 0.0025) * 5.5;
+        posAttr.setY(v, elevation);
+      }
+      geo.computeVertexNormals();
+
+      terrainMaterial = new THREE.MeshStandardMaterial({
+        map: saltTexture,
+        roughness: 0.76,
+        metalness: 0.08,
+        bumpMap: saltTexture,
+        bumpScale: 1.8
+      });
+
+      terrainMesh = new THREE.Mesh(geo, terrainMaterial);
+      terrainMesh.receiveShadow = true;
+      scene.add(terrainMesh);
+    }
+
+    // =========================================================================
+    // 綠藻席群落 (Algae Patches)
+    // =========================================================================
+    function createAlgaePatches(count) {
+      var canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      var ctx = canvas.getContext('2d');
+      var grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 124);
+      grad.addColorStop(0, 'rgba(52, 211, 153, 0.95)');
+      grad.addColorStop(0.35, 'rgba(16, 185, 129, 0.78)');
+      grad.addColorStop(0.7, 'rgba(5, 150, 105, 0.38)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+
+      var algaeTexture = new THREE.CanvasTexture(canvas);
+
+      for (var i = 0; i < count; i++) {
+        var x = (Math.random() - 0.5) * 2200;
+        var z = (Math.random() - 0.5) * 2200;
+        var radius = 45 + Math.random() * 65;
+
+        var mat = new THREE.MeshBasicMaterial({
+          map: algaeTexture,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false
+        });
+
+        var mesh = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(x, 0.35, z);
+        scene.add(mesh);
+
+        algaePatches.push({
+          x: x,
+          z: z,
+          radius: radius,
+          mesh: mesh,
+          material: mat,
+          bloomLevel: 0.25
+        });
+      }
+    }
+
+    function updateAlgaePatches() {
+      for (var i = 0; i < algaePatches.length; i++) {
+        var ap = algaePatches[i];
+        if (isRaining) {
+          ap.bloomLevel = Math.min(1.0, ap.bloomLevel + 0.015);
+        } else {
+          ap.bloomLevel = Math.max(0.2, ap.bloomLevel - 0.001);
+        }
+
+        var pulse = Math.sin(Date.now() * 0.003 + i) * 0.05;
+        var baseOpacity = THREE.MathUtils.mapLinear(ap.bloomLevel, 0.2, 1.0, 0.25, 0.9);
+        ap.material.opacity = Math.max(0.12, baseOpacity + pulse);
+
+        var scale = 1.0 + (ap.bloomLevel - 0.2) * 0.28;
+        ap.mesh.scale.set(scale, scale, 1);
+      }
+    }
+
+    // =========================================================================
+    // 3D 暴雨粒子系統 (Rain Particle System)
+    // =========================================================================
+    function setupRainSystem() {
+      var rainCount = 2600;
+      rainGeo = new THREE.BufferGeometry();
+      var positions = new Float32Array(rainCount * 6);
+      var velocities = [];
+
+      for (var i = 0; i < rainCount; i++) {
+        var rx = (Math.random() - 0.5) * 2400;
+        var ry = Math.random() * 550;
+        var rz = (Math.random() - 0.5) * 2400;
+        var len = 18 + Math.random() * 24;
+
+        positions[i * 6 + 0] = rx;
+        positions[i * 6 + 1] = ry;
+        positions[i * 6 + 2] = rz;
+
+        positions[i * 6 + 3] = rx - 2.0;
+        positions[i * 6 + 4] = ry - len;
+        positions[i * 6 + 5] = rz - 1.5;
+
+        velocities.push(19 + Math.random() * 15);
+      }
+
+      rainGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      var rainMat = new THREE.LineBasicMaterial({
+        color: 0x93c5fd,
+        transparent: true,
+        opacity: 0.0,
+        linewidth: 1
+      });
+
+      rainParticles = new THREE.LineSegments(rainGeo, rainMat);
+      rainParticles.userData = { velocities: velocities };
+      scene.add(rainParticles);
+    }
+
+    function updateRain() {
+      if (!rainParticles) return;
+      var rainMat = rainParticles.material;
+
+      if (isRaining) {
+        rainMat.opacity = Math.min(0.72, rainMat.opacity + 0.035);
+        var pos = rainGeo.attributes.position.array;
+        var vels = rainParticles.userData.velocities;
+        var count = vels.length;
+
+        for (var i = 0; i < count; i++) {
+          var spd = vels[i];
+          pos[i * 6 + 1] -= spd;
+          pos[i * 6 + 4] -= spd;
+          pos[i * 6 + 0] -= 1.6;
+          pos[i * 6 + 3] -= 1.6;
+
+          if (pos[i * 6 + 4] < 0) {
+            var rx = (Math.random() - 0.5) * 2400;
+            var ry = 450 + Math.random() * 60;
+            var rz = (Math.random() - 0.5) * 2400;
+            var len = 18 + Math.random() * 24;
+
+            pos[i * 6 + 0] = rx;
+            pos[i * 6 + 1] = ry;
+            pos[i * 6 + 2] = rz;
+
+            pos[i * 6 + 3] = rx - 2.0;
+            pos[i * 6 + 4] = ry - len;
+            pos[i * 6 + 5] = rz - 1.5;
+          }
+        }
+        rainGeo.attributes.position.needsUpdate = true;
+
+        rainTimer--;
+        if (rainTimer <= 0) toggleRain();
+      } else {
+        if (rainMat.opacity > 0) {
+          rainMat.opacity = Math.max(0, rainMat.opacity - 0.02);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 地面水氣導引標記 (Guide Beacon Ring)
+    // =========================================================================
+    function setupGuideBeacon() {
+      guideBeacon = new THREE.Group();
+
+      var outerGeo = new THREE.RingGeometry(14, 18, 36);
+      outerGeo.rotateX(-Math.PI / 2);
+      var outerMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.65
+      });
+      var outerMesh = new THREE.Mesh(outerGeo, outerMat);
+      guideBeacon.add(outerMesh);
+
+      var innerGeo = new THREE.RingGeometry(4, 7, 28);
+      innerGeo.rotateX(-Math.PI / 2);
+      var innerMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85
+      });
+      var innerMesh = new THREE.Mesh(innerGeo, innerMat);
+      guideBeacon.add(innerMesh);
+
+      guideBeacon.position.set(0, 0.45, 0);
+      guideBeacon.visible = false;
+      scene.add(guideBeacon);
+    }
+
+    // =========================================================================
+    // 物理脫殼碎屑 (Shell Shard 3D Particle)
+    // =========================================================================
+    function ShellShard3D(pos, angle, size) {
+      this.size = size;
+      var shape = new THREE.Shape();
+      shape.moveTo(-size * 0.45, -size * 0.2);
+      shape.lineTo(size * 0.5, -size * 0.15);
+      shape.lineTo(size * 0.35, size * 0.3);
+      shape.lineTo(-size * 0.5, size * 0.2);
+      shape.closePath();
+
+      var geom = new THREE.ShapeGeometry(shape);
+      this.mat = new THREE.MeshStandardMaterial({
+        color: 0xfafcff,
+        roughness: 0.25,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide
+      });
+
+      this.mesh = new THREE.Mesh(geom, this.mat);
+      this.mesh.rotation.x = -Math.PI / 2;
+      this.mesh.rotation.z = angle + (Math.random() - 0.5) * 0.5;
+      this.mesh.position.copy(pos);
+      this.mesh.position.y += Math.random() * 4 + 3;
+
+      this.vel = new THREE.Vector3(
+        (Math.random() - 0.5) * 3.5,
+        Math.random() * 4.5 + 2.0,
+        (Math.random() - 0.5) * 3.5
+      );
+      this.rotSpeed = new THREE.Vector3(
+        (Math.random() - 0.5) * 0.25,
+        (Math.random() - 0.5) * 0.25,
+        (Math.random() - 0.5) * 0.25
+      );
+      this.alpha = 1.0;
+      this.decay = 0.009 + Math.random() * 0.007;
+
+      scene.add(this.mesh);
+
+      this.update = function() {
+        this.mesh.position.add(this.vel);
+        this.mesh.rotation.x += this.rotSpeed.x;
+        this.mesh.rotation.y += this.rotSpeed.y;
+        this.mesh.rotation.z += this.rotSpeed.z;
+
+        if (this.mesh.position.y > 0.5) {
+          this.vel.y -= 0.18;
+        } else {
+          this.vel.set(0, 0, 0);
+          this.mesh.position.y = 0.5;
+        }
+
+        this.alpha -= this.decay;
+        this.mat.opacity = Math.max(0, this.alpha);
+      };
+
+      this.isDead = function() {
+        return this.alpha <= 0;
+      };
+
+      this.destroy = function() {
+        scene.remove(this.mesh);
+        this.mesh.geometry.dispose();
+        this.mat.dispose();
+      };
+    }
+
+    // =========================================================================
+    // 白色六角結晶鹽柱 (Salt Column 3D)
+    // =========================================================================
+    function createSaltColumn(x, z, rot) {
+      var height = 18 + Math.random() * 12;
+      var radius = 4.2 + Math.random() * 1.5;
+
+      var geo = new THREE.CylinderGeometry(radius * 0.85, radius, height, 6);
+      var mat = new THREE.MeshPhysicalMaterial({
+        color: 0xf8fafc,
+        roughness: 0.25,
+        metalness: 0.1,
+        clearcoat: 0.8,
+        transmission: 0.2,
+        transparent: true,
+        opacity: 0.95
+      });
+
+      var mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, height / 2, z);
+      mesh.rotation.y = rot;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+
+      saltColumns.push(mesh);
+      if (saltColumns.length > 30) {
+        var old = saltColumns.shift();
+        scene.remove(old);
+        old.geometry.dispose();
+        old.material.dispose();
+      }
+    }
+
+    // =========================================================================
+    // 核心演算法：連續阿基米德螺旋外殼幾何構建 (Continuous Helical Shell)
+    // 徹底告別方塊！生成連續光滑、帶有扁螺絲狀螺旋脊棱的覆瓦狀石膏甲
+    // =========================================================================
+    function createProceduralSpiralShellGeometry(w, h, len, segmentIndex) {
+      var radialSteps = 30; // 圓周切分
+      var lengthSteps = 16; // 縱向切分
+
+      var geo = new THREE.BufferGeometry();
+      var positions = [];
+      var uvs = [];
+      var indices = [];
+
+      // 脊棱參數
+      var pitch = 2.6; // 螺旋纏繞斜率
+      var ridgeBaseAngle = segmentIndex * 0.55; // 節與節之間連續銜接
+      var ridgeHeight = w * 0.36; // 螺旋隆起高度，清晰挺拔
+
+      for (var j = 0; j <= lengthSteps; j++) {
+        var v = j / lengthSteps; // 0 (前) 到 1 (後)
+        var z = (v - 0.5) * len * 1.25;
+
+        // 覆瓦後緣微微擴張，優雅疊合後一節
+        var flare = 1.0 + Math.pow(v, 2.5) * 0.15;
+
+        for (var i = 0; i <= radialSteps; i++) {
+          var u = i / radialSteps; // 0 到 1
+          // 角度涵蓋蠕蛇背側與兩側側面 (避開腹部爬行面)
+          var theta = -Math.PI * 0.18 + u * (Math.PI * 1.36);
+
+          // 基礎橢圓截面半徑
+          var rx = w * 1.08 * flare;
+          var ry = h * 1.15 * flare;
+
+          // 計算螺旋脊棱相位 (Helical phase)
+          var helicalPhase = theta - (v * pitch) - ridgeBaseAngle;
+          // 歸一化到 [-PI, PI]
+          var dPhase = helicalPhase - Math.round(helicalPhase / (Math.PI * 2)) * (Math.PI * 2);
+
+          // 高斯流線型螺旋脊棱剖面 (Smooth crested airfoil ridge)
+          var ridgeDisplacement = ridgeHeight * Math.exp(-(dPhase * dPhase) / 0.12);
+
+          // 脊棱於腹側邊緣自然漸隱，維護流體力學
+          var edgeFade = Math.sin(u * Math.PI);
+          ridgeDisplacement *= Math.pow(edgeFade, 0.6);
+
+          var totalRadiusX = rx + ridgeDisplacement * 0.85;
+          var totalRadiusY = ry + ridgeDisplacement;
+
+          var vx = totalRadiusX * Math.cos(theta);
+          var vy = totalRadiusY * Math.sin(theta);
+          var vz = z;
+
+          positions.push(vx, vy, vz);
+          uvs.push(u, v);
+        }
+      }
+
+      // 建立四邊形雙三角形索引
+      for (var j = 0; j < lengthSteps; j++) {
+        for (var i = 0; i < radialSteps; i++) {
+          var a = j * (radialSteps + 1) + i;
+          var b = (j + 1) * (radialSteps + 1) + i;
+          var c = (j + 1) * (radialSteps + 1) + (i + 1);
+          var d = j * (radialSteps + 1) + (i + 1);
+
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+
+      return geo;
+    }
+
+
+    // =========================================================================
+    // 核心演算法：食蟻獸流線頭顱與微凸永久硬頭盾 (Anteater Cranial Morphology)
+    // 徹底告別磚塊！流線修長錐管狀吻端，硬盾僅微微隆起順應頭部曲面
+    // =========================================================================
+    function createAnteaterSnoutGeometry(baseW, baseH, length) {
+      var rings = 18;
+      var radSegments = 24;
+
+      var geo = new THREE.BufferGeometry();
+      var positions = [];
+      var uvs = [];
+      var indices = [];
+
+      for (var r = 0; r <= rings; r++) {
+        var t = r / rings; // 0 (基部) 到 1 (吻尖)
+        var z = t * length;
+
+        // 食蟻獸經典吻管修長錐狀漸變曲線
+        var widthFactor = (1.0 - 0.72 * Math.pow(t, 0.78));
+        var heightFactor = (1.0 - 0.68 * Math.pow(t, 0.82));
+        var curW = baseW * widthFactor;
+        var curH = baseH * heightFactor;
+
+        // 吻端微微向下彎曲 (Gentle ventral anteater curve)
+        var curYOffset = -Math.pow(t, 1.8) * 3.8;
+
+        for (var s = 0; s <= radSegments; s++) {
+          var u = s / radSegments;
+          var angle = u * Math.PI * 2;
+
+          var vx = curW * Math.cos(angle);
+          var vy = curH * Math.sin(angle) + curYOffset;
+          var vz = z;
+
+          positions.push(vx, vy, vz);
+          uvs.push(u, t);
+        }
+      }
+
+      // 封閉管身索引
+      for (var r = 0; r < rings; r++) {
+        for (var s = 0; s < radSegments; s++) {
+          var a = r * (radSegments + 1) + s;
+          var b = (r + 1) * (radSegments + 1) + s;
+          var c = (r + 1) * (radSegments + 1) + (s + 1);
+          var d = r * (radSegments + 1) + (s + 1);
+
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+
+      // 封閉吻端尖端頂點 (Snout tip dome cap - 光滑圓潤封口)
+      var tipVertexIndex = positions.length / 3;
+      var lastYOffset = -Math.pow(1.0, 1.8) * 3.8;
+      positions.push(0, lastYOffset, length + 1.2);
+      uvs.push(0.5, 1.0);
+
+      var lastRingStart = rings * (radSegments + 1);
+      for (var s = 0; s < radSegments; s++) {
+        indices.push(lastRingStart + s, tipVertexIndex, lastRingStart + s + 1);
+      }
+
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+
+      return geo;
+    }
+
+    function createAnteaterCasqueGeometry(baseW, baseH, length) {
+      // 食蟻獸額頂永久硬殼：僅微微突起 1.3~1.6 單位，順應頭部流線
+      var rings = 14;
+      var radSegments = 18;
+
+      var geo = new THREE.BufferGeometry();
+      var positions = [];
+      var uvs = [];
+      var indices = [];
+
+      for (var r = 0; r <= rings; r++) {
+        var t = r / rings; // 0 到 1 (覆蓋頭部前半至中前段)
+        var z = t * (length * 0.88);
+
+        var widthFactor = (1.0 - 0.70 * Math.pow(t, 0.85));
+        var heightFactor = (1.0 - 0.66 * Math.pow(t, 0.88));
+
+        var curYOffset = -Math.pow(t, 1.8) * 3.8;
+
+        // 僅覆蓋頭頂與上側面 (角度範圍：-0.08 PI 到 1.08 PI)
+        for (var s = 0; s <= radSegments; s++) {
+          var u = s / radSegments;
+          var angle = -Math.PI * 0.08 + u * (Math.PI * 1.16);
+
+          // 邊緣溫潤倒角坡度 (Organic bevel slope at edges)
+          var edgeBevel = Math.sin(u * Math.PI) * Math.sin(Math.min(1.0, t * 1.3) * Math.PI);
+          var curElevation = 0.35 + 1.25 * Math.pow(Math.max(0, edgeBevel), 0.45);
+
+          var curW = baseW * widthFactor + curElevation;
+          var curH = baseH * heightFactor + curElevation;
+
+          // 背側中央帶有極微細的低風阻矢狀中脊 (Dorsal sagittal crest)
+          var crest = Math.sin(u * Math.PI) * 0.45;
+
+          var vx = curW * Math.cos(angle);
+          var vy = (curH + crest) * Math.sin(angle) + curYOffset;
+          var vz = z;
+
+          positions.push(vx, vy, vz);
+          uvs.push(u, t);
+        }
+      }
+
+      for (var r = 0; r < rings; r++) {
+        for (var s = 0; s < radSegments; s++) {
+          var a = r * (radSegments + 1) + s;
+          var b = (r + 1) * (radSegments + 1) + s;
+          var c = (r + 1) * (radSegments + 1) + (s + 1);
+          var d = r * (radSegments + 1) + (s + 1);
+
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+
+      return geo;
+    }
+
+    // =========================================================================
+    // 白蜃蠕蛇 3D 生物類別 (Wyrm3D - 超寫實生物構造)
+    // =========================================================================
+    function Wyrm3D(x, z, isPartner) {
+      this.isPartner = isPartner || false;
+      this.numSegments = this.isPartner ? 32 : 38;
+      this.segmentLength = 11.5;
+      this.phase = 0;
+      this.speed = moveSpeed;
+
+      this.headPos = new THREE.Vector3(x, 0, z);
+      this.headYaw = 0;
+      this.headPitch = 0;
+
+      this.positions = [];
+      this.angles = [];
+      this.radii = [];
+
+      this.segmentMeshes = [];
+      this.shellPlates = [];
+      this.softBodies = [];
+      this.waterPouches = [];
+      this.slimeParticles = [];
+
+      // 主節點群組
+      this.group = new THREE.Group();
+      scene.add(this.group);
+
+      // 頭部發光燈 (受器孔微光)
+      this.headPointLight = new THREE.PointLight(0x22d3ee, 0.45, 160, 2);
+      scene.add(this.headPointLight);
+
+      // 建立各關節節段
+      for (var i = 0; i < this.numSegments; i++) {
+        var pos = new THREE.Vector3(x, 0, z + i * this.segmentLength);
+        this.positions.push(pos);
+        this.angles.push(0);
+
+        var segGroup = new THREE.Group();
+        segGroup.position.copy(pos);
+        this.group.add(segGroup);
+        this.segmentMeshes.push(segGroup);
+
+        var w = this.getBodyWidth(i);
+        this.radii.push(w);
+        var h = w * 0.72;
+        var len = this.segmentLength * 1.35;
+
+        // ---------------------------------------------------------------------
+        // (A) 內層粉嫩柔韌肉體與體表微分生長微血管網絡 (Subcutaneous Differential Growth Vasculature)
+        // ---------------------------------------------------------------------
+        var bellyGeo = new THREE.CylinderGeometry(w * 0.72, w * 0.76, len * 0.95, 20);
+        bellyGeo.rotateX(Math.PI / 2);
+        bellyGeo.scale(1.04, 0.82, 1.0);
+
+        var segTex = sharedVascularTexture.clone();
+        segTex.offset.x = (i * 0.08) % 1.0;
+        segTex.needsUpdate = true;
+
+        var segBump = sharedVascularBumpTexture.clone();
+        segBump.offset.x = (i * 0.08) % 1.0;
+        segBump.needsUpdate = true;
+
+        var bellyMat = new THREE.MeshStandardMaterial({
+          map: segTex,
+          color: 0xffffff,
+          roughness: 0.24,
+          metalness: 0.04,
+          bumpMap: segBump,
+          bumpScale: 3.8,
+          emissive: 0xff0038,
+          emissiveMap: segTex,
+          emissiveIntensity: 0.70
+        });
+
+        var bellyMesh = new THREE.Mesh(bellyGeo, bellyMat);
+        bellyMesh.position.y = h * 0.35;
+        bellyMesh.castShadow = true;
+        bellyMesh.receiveShadow = true;
+        bellyMesh.renderOrder = 1;
+        segGroup.add(bellyMesh);
+        this.softBodies.push(bellyMesh);
+
+        // ---------------------------------------------------------------------
+        // (C) 體內半透明水囊發光核心 (Internal Water Pouch - 中前段)
+        // ---------------------------------------------------------------------
+        if (i >= 5 && i <= 28) {
+          var pouchGeo = new THREE.CylinderGeometry(w * 0.36, w * 0.36, len * 0.85, 12);
+          pouchGeo.rotateX(Math.PI / 2);
+          var pouchMat = new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.95,
+            roughness: 0.12,
+            metalness: 0.08,
+            transparent: true,
+            opacity: 0.72
+          });
+          var pouchMesh = new THREE.Mesh(pouchGeo, pouchMat);
+          pouchMesh.position.y = h * 0.36;
+          pouchMesh.renderOrder = 2;
+          segGroup.add(pouchMesh);
+          this.waterPouches.push(pouchMesh);
+        }
+
+        // ---------------------------------------------------------------------
+        // (D) 連續阿基米德螺旋半透明石膏外殼 (Clear Helical Translucent Shell)
+        // 徹底告別方塊！由程序化流線幾何構建，物理光學透射透出粉肉與手指血管
+        // ---------------------------------------------------------------------
+        var plateGeo = createProceduralSpiralShellGeometry(w, h, len, i);
+
+        var plateMat = new THREE.MeshPhysicalMaterial({
+          color: 0xfbfbfb,
+          roughness: 0.16,
+          metalness: 0.02,
+          clearcoat: 0.92,
+          clearcoatRoughness: 0.10,
+          transmission: 0.85,
+          ior: 1.45,
+          thickness: 0.70,
+          attenuationColor: 0xffe4e8,
+          attenuationDistance: 16.0,
+          bumpMap: segBump,
+          bumpScale: 2.8,
+          emissive: 0xff0038,
+          emissiveMap: segTex,
+          emissiveIntensity: 0.36,
+          normalMap: sharedShellNormalTexture,
+          normalScale: new THREE.Vector2(0.20, 0.20),
+          transparent: true,
+          opacity: 0.90,
+          side: THREE.DoubleSide
+        });
+
+        var plateMesh = new THREE.Mesh(plateGeo, plateMat);
+        plateMesh.castShadow = true;
+        plateMesh.receiveShadow = true;
+        plateMesh.position.y = h * 0.35;
+        plateMesh.renderOrder = 10;
+        segGroup.add(plateMesh);
+        this.shellPlates.push(plateMesh);
+      }
+
+      // 4. 食蟻獸吻端流線解剖構造配置 (非磚塊樣)
+      this.setupHeadAnatomy();
+
+      // 5. 尾端排鹽腺錐門
+      this.setupTailAnatomy();
+    }
+
+    Wyrm3D.prototype.getBodyWidth = function(index) {
+      var t = index / this.numSegments;
+      var baseW;
+      if (t < 0.12) {
+        baseW = THREE.MathUtils.mapLinear(t, 0, 0.12, 8.5, 15.5);
+      } else if (t < 0.45) {
+        baseW = THREE.MathUtils.mapLinear(t, 0.12, 0.45, 15.5, 18.5);
+      } else {
+        baseW = THREE.MathUtils.mapLinear(t, 0.45, 1.0, 18.5, 3.2);
+      }
+      return baseW * (0.8 + (shellHealth / 100) * 0.25);
+    };
+
+    // 食蟻獸流線頭部解剖構造配置 (超寫實無方塊)
+    Wyrm3D.prototype.setupHeadAnatomy = function() {
+      var headGroup = this.segmentMeshes[0];
+      var headW = this.getBodyWidth(0);
+      var headH = headW * 0.72;
+      var headLen = 25.0;
+
+      // 1. 食蟻獸長流線錐狀頭顱肉體 (Sleek elongated anteater head core)
+      var snoutGeo = createAnteaterSnoutGeometry(headW * 0.74, headH * 0.78, headLen);
+      var snoutTex = sharedVascularTexture.clone();
+      snoutTex.offset.x = 0.5;
+      snoutTex.needsUpdate = true;
+
+      var snoutBump = sharedVascularBumpTexture.clone();
+      snoutBump.offset.x = 0.5;
+      snoutBump.needsUpdate = true;
+
+      var snoutMat = new THREE.MeshStandardMaterial({
+        map: snoutTex,
+        color: 0xffffff,
+        roughness: 0.24,
+        metalness: 0.04,
+        bumpMap: snoutBump,
+        bumpScale: 3.8,
+        emissive: 0xff0038,
+        emissiveMap: snoutTex,
+        emissiveIntensity: 0.70
+      });
+      this.snoutMesh = new THREE.Mesh(snoutGeo, snoutMat);
+      this.snoutMesh.position.set(0, headH * 0.35, 0);
+      this.snoutMesh.castShadow = true;
+      this.snoutMesh.renderOrder = 1;
+      headGroup.add(this.snoutMesh);
+
+      // 2. 食蟻獸額頂永久硬護盾 (微微突起的永久硬殼，非磚塊樣)
+      var casqueGeo = createAnteaterCasqueGeometry(headW * 0.75, headH * 0.79, headLen);
+
+      // (A) 無殼態時的琥珀角質硬護盾 (Amber Keratinous Cranial Plate)
+      this.amberShieldMat = new THREE.MeshStandardMaterial({
+        color: 0xd97706,
+        roughness: 0.32,
+        metalness: 0.08,
+        emissive: 0x78350f,
+        emissiveIntensity: 0.42
+      });
+      this.amberShieldMesh = new THREE.Mesh(casqueGeo, this.amberShieldMat);
+      this.amberShieldMesh.position.set(0, headH * 0.35, 0);
+      this.amberShieldMesh.castShadow = true;
+      this.amberShieldMesh.renderOrder = 5;
+      this.amberShieldMesh.visible = false;
+      headGroup.add(this.amberShieldMesh);
+
+      // (B) 有殼態時礦化形成的半透乳白石膏螺旋吻甲 (Mineralized Milky Gypsum Casque)
+      this.mineralCasqueMat = new THREE.MeshPhysicalMaterial({
+        color: 0xfbfbfb,
+        roughness: 0.16,
+        metalness: 0.02,
+        clearcoat: 0.92,
+        clearcoatRoughness: 0.10,
+        transmission: 0.82,
+        ior: 1.45,
+        thickness: 0.75,
+        attenuationColor: 0xffe4e8,
+        attenuationDistance: 14.0,
+        bumpMap: snoutBump,
+        bumpScale: 2.5,
+        emissive: 0xff0038,
+        emissiveMap: snoutTex,
+        emissiveIntensity: 0.32,
+        normalMap: sharedShellNormalTexture,
+        transparent: true,
+        opacity: 0.90
+      });
+      this.mineralCasqueMesh = new THREE.Mesh(casqueGeo, this.mineralCasqueMat);
+      this.mineralCasqueMesh.position.set(0, headH * 0.35, 0);
+      this.mineralCasqueMesh.castShadow = true;
+      this.mineralCasqueMesh.renderOrder = 10;
+      headGroup.add(this.mineralCasqueMesh);
+
+      // 3. 兩側杏仁狀感濕受器孔 (Sensory Pits - 脈衝發光)
+      var pitGeo = new THREE.SphereGeometry(1.6, 14, 14);
+      pitGeo.scale(1.0, 0.65, 1.4);
+      this.pitMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 0.85,
+        roughness: 0.2
+      });
+
+      this.leftPit = new THREE.Mesh(pitGeo, this.pitMat);
+      this.leftPit.position.set(-headW * 0.58, headH * 0.38, headLen * 0.45);
+      headGroup.add(this.leftPit);
+
+      this.rightPit = new THREE.Mesh(pitGeo, this.pitMat);
+      this.rightPit.position.set(headW * 0.58, headH * 0.38, headLen * 0.45);
+      headGroup.add(this.rightPit);
+
+      // 4. 吻端腹側微細刮藻角質褶 (Ventral Radular Micro-Ridges)
+      var radulaGeo = new THREE.CylinderGeometry(headW * 0.22, headW * 0.22, headLen * 0.4, 8);
+      radulaGeo.rotateX(Math.PI / 2);
+      radulaGeo.scale(1.2, 0.4, 1.0);
+      var radulaMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32 });
+      var radulaMesh = new THREE.Mesh(radulaGeo, radulaMat);
+      radulaMesh.position.set(0, headH * 0.08, headLen * 0.5);
+      headGroup.add(radulaMesh);
+    };
+
+    // 尾部排鹽腺配置
+    Wyrm3D.prototype.setupTailAnatomy = function() {
+      var tailGroup = this.segmentMeshes[this.numSegments - 1];
+      var tailGeo = new THREE.ConeGeometry(3.2, 9, 14);
+      tailGeo.rotateX(-Math.PI / 2);
+      var tailMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.35,
+        metalness: 0.1
+      });
+      var tailCone = new THREE.Mesh(tailGeo, tailMat);
+      tailCone.position.set(0, 2.5, -this.segmentLength * 0.7);
+      tailGroup.add(tailCone);
+    };
+
+    // 黏液痕跡微粒
+    Wyrm3D.prototype.addSlimeParticle = function(pos, colHex) {
+      if (this.slimeParticles.length > 160) {
+        var old = this.slimeParticles.shift();
+        scene.remove(old.mesh);
+        old.mesh.geometry.dispose();
+        old.mesh.material.dispose();
+      }
+
+      var geo = new THREE.CircleGeometry(4.5 + Math.random() * 4, 16);
+      geo.rotateX(-Math.PI / 2);
+      var mat = new THREE.MeshBasicMaterial({
+        color: colHex,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false
+      });
+      var mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(pos.x + (Math.random() - 0.5) * 6, 0.35, pos.z + (Math.random() - 0.5) * 6);
+      scene.add(mesh);
+
+      this.slimeParticles.push({ mesh: mesh, material: mat, alpha: 0.55 });
+    };
+
+    Wyrm3D.prototype.updateSlimeParticles = function() {
+      for (var s = this.slimeParticles.length - 1; s >= 0; s--) {
+        var sp = this.slimeParticles[s];
+        sp.alpha -= 0.0035;
+        sp.material.opacity = Math.max(0, sp.alpha);
+        if (sp.alpha <= 0) {
+          scene.remove(sp.mesh);
+          sp.mesh.geometry.dispose();
+          sp.material.dispose();
+          this.slimeParticles.splice(s, 1);
+        }
+      }
+    };
+
+    // =========================================================================
+    // 蠕蛇運動學主更新 (Kinematics & Realistic Update)
+    // =========================================================================
+    Wyrm3D.prototype.update = function() {
+      this.speed = moveSpeed;
+
+      // 1. 計算前進目標點 (滑鼠引導 vs 伴侶並行 vs 自主巡弋)
+      var target = new THREE.Vector3();
+
+      if (this.isPartner && mainWorm) {
+        var leadHead = mainWorm.headPos;
+        var leadYaw = mainWorm.headYaw;
+        var rightVec = new THREE.Vector3(Math.cos(leadYaw), 0, -Math.sin(leadYaw));
+        var forwardVec = new THREE.Vector3(Math.sin(leadYaw), 0, Math.cos(leadYaw));
+
+        target.copy(leadHead)
+          .add(rightVec.clone().multiplyScalar(52))
+          .sub(forwardVec.clone().multiplyScalar(16));
+      } else if (followMouse && hasGuideTarget) {
+        // 核心對應：滑鼠地表引導點 (隨游標方向即時轉向前進)
+        target.copy(guideTarget);
+      } else {
+        var bestPatch = null;
+        var maxBloom = 0;
+        for (var p = 0; p < algaePatches.length; p++) {
+          var patch = algaePatches[p];
+          var d = Math.hypot(this.headPos.x - patch.x, this.headPos.z - patch.z);
+          if (patch.bloomLevel > maxBloom && d < 900) {
+            maxBloom = patch.bloomLevel;
+            bestPatch = patch;
+          }
+        }
+        if (bestPatch && isRaining) {
+          target.set(bestPatch.x, 0, bestPatch.z);
+        } else {
+          var wanderAngle = (Math.sin(Date.now() * 0.00075) + Math.cos(Date.now() * 0.0012)) * Math.PI;
+          target.set(
+            this.headPos.x + Math.sin(wanderAngle) * 350,
+            0,
+            this.headPos.z + Math.cos(wanderAngle) * 350
+          );
+        }
+      }
+
+      // 邊界防禦轉向
+      if (this.headPos.x < -1200) target.x = 300;
+      if (this.headPos.x > 1200) target.x = -300;
+      if (this.headPos.z < -1200) target.z = 300;
+      if (this.headPos.z > 1200) target.z = -300;
+
+      // 2. 轉向計算 (Yaw Steering - 完全符合滑鼠方向)
+      var dx = target.x - this.headPos.x;
+      var dz = target.z - this.headPos.z;
+      var distToTarget = Math.hypot(dx, dz);
+
+      if (distToTarget > 12) {
+        var desiredYaw = Math.atan2(dx, dz);
+        var diff = desiredYaw - this.headYaw;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        this.headYaw += diff * (this.isPartner ? 0.075 : 0.052);
+      }
+
+      // 3. 波動振幅計算 (蛇行 vs 螺旋鑽探)
+      this.phase += waveFreq;
+      var effectiveAmp = (locomotionMode === 'drill') ? waveAmp * 0.35 : waveAmp;
+      var lateralWiggle = Math.sin(this.phase) * THREE.MathUtils.degToRad(effectiveAmp);
+      var actualHeadYaw = this.headYaw + lateralWiggle;
+
+      // 螺旋鑽探模式自轉角累加
+      if (locomotionMode === 'drill') {
+        drillAngle += 0.16;
+      }
+
+      // 鑽地潛伏插值
+      if (isBurrowed) {
+        burrowDepth = Math.min(1.0, burrowDepth + 0.022);
+        this.headPitch = -burrowDepth * 0.28;
+
+        if (Math.random() < 0.28 && shellHealth > 5) {
+          var shedIdx = Math.floor(THREE.MathUtils.randInt(4, this.numSegments - 4));
+          shellShards.push(new ShellShard3D(this.positions[shedIdx], this.angles[shedIdx], this.radii[shedIdx]));
+          shellHealth = Math.max(0, shellHealth - 0.4);
+        }
+      } else {
+        burrowDepth = Math.max(0.0, burrowDepth + (0.0 - burrowDepth) * 0.045);
+        this.headPitch = 0.0;
+      }
+
+      // 4. 頭部位置推進
+      var curSpeed = this.speed;
+      if (this.isPartner && mainWorm) {
+        var dMain = this.headPos.distanceTo(mainWorm.headPos);
+        if (dMain > 70) curSpeed *= 1.18;
+        else if (dMain < 38) curSpeed *= 0.82;
+      }
+
+      var forwardStepX = Math.sin(actualHeadYaw) * curSpeed;
+      var forwardStepZ = Math.cos(actualHeadYaw) * curSpeed;
+      var targetY = -burrowDepth * 18.0;
+
+      this.headPos.x += forwardStepX;
+      this.headPos.z += forwardStepZ;
+      this.headPos.y += (targetY - this.headPos.y) * 0.08;
+
+      this.positions[0].copy(this.headPos);
+      this.angles[0] = actualHeadYaw;
+
+      // 5. ?????賢???璊像皛??(??Rust WASM 擃扯瞍?撽?)
+      var waveEffect = (locomotionMode === 'drill' ? 0.08 : 0.24);
+
+      if (rustWasmInstance && rustWasmInstance.exports.compute_worm_ik) {
+        if (!this.ikInputBuf || this.ikInputBuf.length !== this.numSegments * 3) {
+          this.ikInputBuf = new Float32Array(this.numSegments * 3);
+        }
+        for (var seg = 0; seg < this.numSegments; seg++) {
+          this.ikInputBuf[seg * 3] = this.positions[seg].x;
+          this.ikInputBuf[seg * 3 + 1] = this.positions[seg].y;
+          this.ikInputBuf[seg * 3 + 2] = this.positions[seg].z;
+        }
+
+        var inPtr = rustWasmInstance.exports.get_result_buffer_ptr();
+        var wasmMem = new Float32Array(rustWasmInstance.exports.memory.buffer);
+        wasmMem.set(this.ikInputBuf, inPtr / 4);
+
+        rustWasmInstance.exports.compute_worm_ik(
+          this.numSegments,
+          this.segmentLength,
+          this.headPos.x,
+          this.headPos.y,
+          this.headPos.z,
+          this.phase,
+          effectiveAmp,
+          waveEffect,
+          inPtr
+        );
+
+        var outPtr = rustWasmInstance.exports.get_ik_output_ptr();
+        var outMem = new Float32Array(rustWasmInstance.exports.memory.buffer, outPtr, this.numSegments * 4);
+
+        for (var seg = 1; seg < this.numSegments; seg++) {
+          this.positions[seg].x = outMem[seg * 4];
+          this.positions[seg].y = outMem[seg * 4 + 1];
+          this.positions[seg].z = outMem[seg * 4 + 2];
+          this.angles[seg] = outMem[seg * 4 + 3];
+        }
+      } else {
+        for (var i = 1; i < this.numSegments; i++) {
+          var prev = this.positions[i - 1];
+          var curr = this.positions[i];
+
+          var segDx = curr.x - prev.x;
+          var segDz = curr.z - prev.z;
+          var naturalAngle = Math.atan2(segDx, segDz);
+
+          var bodyWave = Math.sin(this.phase - i * 0.24) * THREE.MathUtils.degToRad(effectiveAmp * 0.55);
+          var targetAngle = naturalAngle + bodyWave * waveEffect;
+
+          curr.x = prev.x + Math.sin(targetAngle) * this.segmentLength;
+          curr.z = prev.z + Math.cos(targetAngle) * this.segmentLength;
+          curr.y += (prev.y - curr.y) * 0.16;
+
+          this.angles[i] = Math.atan2(prev.x - curr.x, prev.z - curr.z);
+        }
+      }
+
+      // 6. 各節 Transform 更新、生命脈衝與半透透射渲染
+      var now = Date.now() * 0.0018;
+      var shellFactor = hasShell ? (shellHealth / 100) : 0.0;
+
+      for (var k = 0; k < this.numSegments; k++) {
+        var node = this.segmentMeshes[k];
+        node.position.copy(this.positions[k]);
+        node.rotation.set(0, this.angles[k], 0);
+
+        if (k === 0) {
+          node.rotation.x = this.headPitch;
+        } else {
+          var slopeY = this.positions[k - 1].y - this.positions[k].y;
+          node.rotation.x = Math.atan2(slopeY, this.segmentLength);
+        }
+
+        // 螺旋自轉角度
+        if (locomotionMode === 'drill') {
+          node.rotation.z = drillAngle + k * 0.42;
+        }
+
+        var plate = this.shellPlates[k];
+        var belly = this.softBodies[k];
+
+        // 動態生命微血管生理脈動 (Peristaltic differential growth vascular pulse wave)
+        var pulseWave = Math.sin(now * 4.8 - k * 0.32);
+
+        if (hasShell) {
+          plate.visible = true;
+          plate.material.opacity = (0.55 + shellFactor * 0.35) * (1.0 - burrowDepth * 0.7);
+          plate.material.transmission = 0.85;
+          plate.scale.set(0.92 + shellFactor * 0.18, 0.92 + shellFactor * 0.18, 1.0);
+
+          belly.material.color.setHex(0xffffff);
+          belly.material.emissiveIntensity = 0.55 + pulseWave * 0.20;
+          if (plate.material.emissiveMap) {
+            plate.material.emissiveIntensity = 0.30 + pulseWave * 0.12;
+          }
+        } else {
+          plate.visible = false;
+          belly.material.color.setRGB(1.0, 0.65 + pulseWave * 0.15, 0.78 + pulseWave * 0.1);
+          belly.material.emissiveIntensity = 0.95 + pulseWave * 0.25;
+        }
+      }
+
+      var headPulse = Math.sin(now * 4.8);
+      if (this.snoutMesh && this.snoutMesh.material) {
+        this.snoutMesh.material.emissiveIntensity = hasShell ? (0.55 + headPulse * 0.20) : (0.95 + headPulse * 0.25);
+      }
+      if (this.mineralCasqueMat && this.mineralCasqueMat.emissiveMap) {
+        this.mineralCasqueMat.emissiveIntensity = 0.30 + headPulse * 0.12;
+      }
+      // 7. 食蟻獸頭部構造切換 (半透石膏吻甲 vs 琥珀角質硬護盾)
+      if (hasShell) {
+        this.mineralCasqueMesh.visible = true;
+        this.amberShieldMesh.visible = false;
+      } else {
+        this.mineralCasqueMesh.visible = false;
+        this.amberShieldMesh.visible = true; // 展現無殼時永久保護神經的食蟻獸式角質護盾
+      }
+
+      // 感濕受器動態發光
+      var glowIntensity = isRaining ? 3.0 : (followMouse ? 1.6 : 0.45);
+      this.pitMat.emissiveIntensity = glowIntensity;
+      this.headPointLight.position.copy(this.headPos);
+      this.headPointLight.position.y += 6;
+      this.headPointLight.intensity = glowIntensity * 0.8;
+
+      // 8. 綠藻刮食檢測
+      for (var a = 0; a < algaePatches.length; a++) {
+        var ap = algaePatches[a];
+        var distToPatch = Math.hypot(this.headPos.x - ap.x, this.headPos.z - ap.z);
+        if (distToPatch < ap.radius && ap.bloomLevel > 0.25) {
+          waterLevel = Math.min(100, waterLevel + 0.12);
+          if (Math.random() < 0.25) {
+            this.addSlimeParticle(this.headPos, 0x34d399);
+          }
+        }
+      }
+
+      // 自然水分揮發
+      if (!isRaining) {
+        waterLevel = Math.max(10, waterLevel - 0.015);
+      } else {
+        waterLevel = Math.min(100, waterLevel + 0.08);
+      }
+
+      // 留下爬行黏液痕跡
+      if (Math.random() < 0.4 && burrowDepth < 0.6) {
+        var midIdx = Math.floor(this.numSegments * 0.4);
+        this.addSlimeParticle(this.positions[midIdx], hasShell ? 0xbbf7d0 : 0xfbcfe8);
+      }
+
+      this.updateSlimeParticles();
+    };
+
+    // =========================================================================
+    // 伴侶避碰與無穿模約束系統 (Prevent Clipping Between Worms)
+    // =========================================================================
+    function resolveWormCollisions(w1, w2) {
+      if (!w1 || !w2) return;
+
+      var headDist = w1.headPos.distanceTo(w2.headPos);
+      var minHeadDist = 38;
+      if (headDist < minHeadDist && headDist > 0.001) {
+        var pushDir = new THREE.Vector3().subVectors(w2.headPos, w1.headPos).normalize();
+        var overlap = (minHeadDist - headDist) * 0.5;
+        w2.headPos.add(pushDir.clone().multiplyScalar(overlap));
+        w1.headPos.sub(pushDir.clone().multiplyScalar(overlap));
+      }
+
+      for (var i = 0; i < w1.numSegments; i += 2) {
+        var p1 = w1.positions[i];
+        var r1 = w1.radii[i];
+
+        for (var j = 0; j < w2.numSegments; j += 2) {
+          var p2 = w2.positions[j];
+          var r2 = w2.radii[j];
+
+          var dx = p2.x - p1.x;
+          var dz = p2.z - p1.z;
+          var dSq = dx * dx + dz * dz;
+          var minR = (r1 + r2) * 1.08;
+
+          if (dSq < minR * minR && dSq > 0.0001) {
+            var d = Math.sqrt(dSq);
+            var pushMag = (minR - d) * 0.45;
+            var nx = (dx / d) * pushMag;
+            var nz = (dz / d) * pushMag;
+
+            p2.x += nx;
+            p2.z += nz;
+            p1.x -= nx;
+            p1.z -= nz;
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 攝影機視角與鳥瞰管理 (Camera Control Modes)
+    // =========================================================================
+    function setCameraMode(mode) {
+      cameraMode = mode;
+      var buttons = document.querySelectorAll('.cam-btn');
+      buttons.forEach(function(b) { b.classList.remove('active'); });
+
+      var activeBtn = document.getElementById('cam-' + mode);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      if (mode === 'top') {
+        // 🛰️ 真・鳥瞰俯視：正上方 90 度直視大地，微偏 Z 軸防止萬向節鎖定
+        var targetPos = mainWorm ? mainWorm.headPos : new THREE.Vector3(0, 0, 0);
+        controls.target.set(targetPos.x, 0, targetPos.z);
+        camera.position.set(targetPos.x, 720, targetPos.z + 0.1);
+        controls.update();
+      } else if (mode === 'head') {
+        if (mainWorm) {
+          var hPos = mainWorm.headPos;
+          var fwd = new THREE.Vector3(Math.sin(mainWorm.headYaw), 0, Math.cos(mainWorm.headYaw));
+          camera.position.copy(hPos).add(fwd.clone().multiplyScalar(65)).add(new THREE.Vector3(0, 24, 0));
+          controls.target.copy(hPos);
+          controls.update();
+        }
+      }
+    }
+
+    function resetCamera() {
+      setCameraMode('free');
+      camera.position.set(240, 270, 410);
+      controls.target.set(0, 8, 0);
+      controls.update();
+    }
+
+    function updateCameraView() {
+      if (!mainWorm) return;
+
+      if (cameraMode === 'follow') {
+        var fwd = new THREE.Vector3(Math.sin(mainWorm.headYaw), 0, Math.cos(mainWorm.headYaw));
+        var targetCamPos = mainWorm.headPos.clone()
+          .sub(fwd.clone().multiplyScalar(210))
+          .add(new THREE.Vector3(0, 85, 0));
+
+        camera.position.lerp(targetCamPos, 0.05);
+        controls.target.lerp(mainWorm.headPos, 0.08);
+      } else if (cameraMode === 'head') {
+        var fwdHead = new THREE.Vector3(Math.sin(mainWorm.headYaw), 0, Math.cos(mainWorm.headYaw));
+        var targetHeadCam = mainWorm.headPos.clone()
+          .add(fwdHead.clone().multiplyScalar(55))
+          .add(new THREE.Vector3(0, 20, 0));
+
+        camera.position.lerp(targetHeadCam, 0.06);
+        controls.target.lerp(mainWorm.headPos, 0.08);
+      } else if (cameraMode === 'top') {
+        var hPos = mainWorm.headPos;
+        controls.target.lerp(new THREE.Vector3(hPos.x, 0, hPos.z), 0.08);
+        camera.position.x = controls.target.x;
+        camera.position.z = controls.target.z + 0.1;
+      }
+    }
+
+    // =========================================================================
+    // 滑鼠即時導引射線求交 (Raycasting & Target Sync)
+    // =========================================================================
+    function onPointerMove(event) {
+      updateGuidePoint(event);
+    }
+
+    function onPointerDown(event) {
+      if (event.button === 0) {
+        updateGuidePoint(event);
+      }
+    }
+
+    function updateGuidePoint(event) {
+      var rect = renderer.domElement.getBoundingClientRect();
+      mouseVec.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouseVec.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouseVec, camera);
+      var intersectPoint = new THREE.Vector3();
+
+      if (raycaster.ray.intersectPlane(groundPlane, intersectPoint)) {
+        guideTarget.copy(intersectPoint);
+        hasGuideTarget = true;
+
+        if (guideBeacon && followMouse) {
+          guideBeacon.position.set(intersectPoint.x, 0.45, intersectPoint.z);
+          guideBeacon.visible = true;
+        }
+      }
+    }
+
+    function onWindowResize() {
+      var container = document.getElementById('canvas-container');
+      var w = container.clientWidth || (window.innerWidth - 415);
+      var h = container.clientHeight || window.innerHeight;
+
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    // =========================================================================
+    // 介面交互操作 (UI Actions)
+    // =========================================================================
+    function toggleMouseGuide(enable) {
+      followMouse = enable;
+      document.getElementById('btn-guide-mouse').classList.toggle('active', followMouse);
+      document.getElementById('btn-guide-auto').classList.toggle('active', !followMouse);
+
+      var guideText = document.getElementById('overlay-guide-text');
+      if (guideText) {
+        guideText.innerText = followMouse 
+          ? '移動游標指引蠕蛇前進，游動方向完全隨滑鼠即時對應' 
+          : '自主巡弋漫遊中：蠕蛇正感知地形與藻席自主探索';
+      }
+      if (guideBeacon) guideBeacon.visible = followMouse && hasGuideTarget;
+    }
+
+    function setShellMode(enableShell) {
+      if (hasShell === enableShell) return;
+      hasShell = enableShell;
+
+      document.getElementById('btn-shelled').classList.toggle('active', hasShell);
+      document.getElementById('btn-naked').classList.toggle('active', !hasShell);
+
+      var desc = document.getElementById('morph-desc');
+      var overlay = document.getElementById('overlay-status');
+      var shellVal = document.getElementById('shell-val');
+      var shellBar = document.getElementById('shell-bar');
+
+      if (!hasShell) {
+        if (mainWorm) {
+          for (var i = 0; i < mainWorm.numSegments; i += 2) {
+            shellShards.push(new ShellShard3D(mainWorm.positions[i], mainWorm.angles[i], mainWorm.radii[i]));
+          }
+        }
+        shellHealth = 0;
+        if (shellVal) shellVal.innerText = '0% (脫落光裸)';
+        if (shellBar) shellBar.style.width = '0%';
+        if (desc) desc.innerHTML = '<b>無殼交配態</b>：外殼完全脫落！露出極致光潔粉嫩肉體與<b>遍佈體表的微分生長微血管網絡 (Differential Growth)</b>；吻端顯露永久「琥珀角質護盾」，無懼泥沙摩擦。';
+        if (overlay) overlay.innerText = '🪱 脫殼完成：進入交配軟體狀態 (微分生長微血管網絡顯露)';
+      } else {
+        shellHealth = 100;
+        if (shellVal) shellVal.innerText = '100% (完好)';
+        if (shellBar) shellBar.style.width = '100%';
+        if (desc) desc.innerHTML = '<b>有殼態</b>：覆蓋連續清晰的半透明乳白螺旋石膏甲，次表面物理透射顯露內部粉嫩肉體與<b>體表微分生長微血管網絡 (Differential Growth)</b>；頭部呈食蟻獸流線型，微微隆起永久硬護盾。';
+        if (overlay) overlay.innerText = '🛡️ 造殼完成：半透明乳白螺紋甲，體表微分生長微血管溫潤透射！';
+      }
+    }
+
+    function setLocomotionMode(mode) {
+      locomotionMode = mode;
+      document.getElementById('btn-crawl').classList.toggle('active', mode === 'crawl');
+      document.getElementById('btn-drill').classList.toggle('active', mode === 'drill');
+
+      var overlay = document.getElementById('overlay-status');
+      if (mode === 'drill') {
+        if (overlay) overlay.innerText = '🔩 螺旋鑽探模式：軀體自轉，連續阿基米德螺旋外殼化身神級鑽頭！';
+      } else {
+        if (overlay) overlay.innerText = '🐍 側向蛇行模式：左右大波浪扭動，在濕滑藻毯上流暢滑行。';
+      }
+    }
+
+    function toggleRain() {
+      isRaining = !isRaining;
+      var btn = document.getElementById('btn-rain');
+      var hum = document.getElementById('humidity-val');
+      var water = document.getElementById('water-val');
+      var bar = document.getElementById('water-bar');
+      var overlay = document.getElementById('overlay-status');
+
+      if (isRaining) {
+        rainTimer = 750;
+        btn.classList.add('active');
+        btn.innerHTML = '🌧️ 暴雨狂瀉中 (雨季)';
+        if (hum) hum.innerText = '98.5% (百年暴雨狂瀉中)';
+        waterLevel = 100;
+        if (water) water.innerText = '100% (吸飽水囊)';
+        if (bar) bar.style.width = '100%';
+        if (overlay) overlay.innerText = '🌧️ 超級暴雨降臨：藻席活化，吻部感濕受器啟動！';
+
+        terrainMaterial.roughness = 0.28;
+        terrainMaterial.metalness = 0.35;
+        ambientLight.color.setHex(0x94a3b8);
+        dirLight.intensity = 0.75;
+      } else {
+        btn.classList.remove('active');
+        btn.innerHTML = '🌧️ 降下超級暴雨';
+        if (hum) hum.innerText = '0.8% (極度乾燥)';
+        if (overlay) overlay.innerText = '☀️ 暴雨消退：鹽原重歸炙熱死寂，倒數計時！';
+
+        terrainMaterial.roughness = 0.76;
+        terrainMaterial.metalness = 0.08;
+        ambientLight.color.setHex(0xe8e0d5);
+        dirLight.intensity = 1.4;
+      }
+    }
+
+    function toggleBurrow() {
+      isBurrowed = !isBurrowed;
+      var btn = document.getElementById('btn-burrow');
+      var state = document.getElementById('state-text');
+
+      if (isBurrowed) {
+        btn.classList.add('active');
+        btn.innerHTML = '⛏️ 鑽出地表';
+        state.innerText = '潛入地底休眠 (甲片摩擦脫落中)';
+        state.style.color = '#fbbf24';
+      } else {
+        btn.classList.remove('active');
+        btn.innerHTML = '⛏️ 鑽地潛伏 (脫殼)';
+        state.innerText = '地表進食與巡弋';
+        state.style.color = '#34d399';
+      }
+    }
+
+    function triggerSaltExtrusion() {
+      if (!mainWorm) return;
+      var tailPos = mainWorm.positions[mainWorm.numSegments - 1];
+      var tailAng = mainWorm.angles[mainWorm.numSegments - 1];
+
+      createSaltColumn(
+        tailPos.x - Math.sin(tailAng) * 14,
+        tailPos.z - Math.cos(tailAng) * 14,
+        tailAng
+      );
+
+      var overlay = document.getElementById('overlay-status');
+      if (overlay) overlay.innerText = '⚡ 排鹽腺已觸發：自尾端排泄出固態高純度六角鹽柱！';
+    }
+
+    function feedAndRegrow() {
+      shellHealth = 100;
+      var shellVal = document.getElementById('shell-val');
+      var shellBar = document.getElementById('shell-bar');
+      if (shellVal) shellVal.innerText = '100% (吞沙新生)';
+      if (shellBar) shellBar.style.width = '100%';
+
+      if (!hasShell) {
+        setShellMode(true);
+      } else {
+        var overlay = document.getElementById('overlay-status');
+        if (overlay) overlay.innerText = '🏜️ 吞沙修復：吸收石膏與矽質，半透明乳白石膏甲晶體增厚！';
+      }
+
+      if (mainWorm) {
+        for (var i = 0; i < 20; i++) {
+          var segIdx = Math.floor(Math.random() * mainWorm.numSegments);
+          mainWorm.addSlimeParticle(mainWorm.positions[segIdx], 0xffffff);
+        }
+      }
+    }
+
+    function togglePartner() {
+      showPartner = !showPartner;
+      var btn = document.getElementById('btn-mate');
+      if (btn) btn.classList.toggle('active', showPartner);
+
+      if (showPartner) {
+        partnerWorm = new Wyrm3D(mainWorm.headPos.x + 50, mainWorm.headPos.z - 20, true);
+        var overlay = document.getElementById('overlay-status');
+        if (overlay) overlay.innerText = '👫 尋獲伴侶／無性分裂！雙蟲並行同游，防穿模避碰系統已啟動！';
+      } else {
+        if (partnerWorm) {
+          scene.remove(partnerWorm.group);
+          scene.remove(partnerWorm.headPointLight);
+          partnerWorm = null;
+        }
+        var overlay = document.getElementById('overlay-status');
+        if (overlay) overlay.innerText = '🍂 繁衍完成／獨自游動：分道揚鑣各自鑽入深層地府。';
+      }
+    }
+
+    function updateSliders() {
+      moveSpeed = parseFloat(document.getElementById('slider-speed').value);
+      waveAmp = parseFloat(document.getElementById('slider-amp').value);
+      waveFreq = parseFloat(document.getElementById('slider-freq').value);
+
+      document.getElementById('speed-display').innerText = moveSpeed.toFixed(1);
+      document.getElementById('amp-display').innerText = waveAmp;
+      document.getElementById('freq-display').innerText = waveFreq.toFixed(2);
+    }
+
+    function updateUI() {
+      document.getElementById('water-val').innerText = Math.round(waterLevel) + '%';
+      document.getElementById('water-bar').style.width = waterLevel + '%';
+
+      document.getElementById('shell-val').innerText = Math.round(shellHealth) + '%';
+      document.getElementById('shell-bar').style.width = shellHealth + '%';
+    }
+
+    // =========================================================================
+    // 主渲染與動畫循環 (Main Animation Loop)
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 1. 更新軌道控制器
+      controls.update();
+
+      // 2. 視角跟隨計算
+      updateCameraView();
+
+      // 3. 更新主蟲動態
+      if (mainWorm) {
+        mainWorm.update();
+      }
+
+      // 4. 更新伴侶同游與防穿模避碰
+      if (showPartner && partnerWorm) {
+        partnerWorm.update();
+        resolveWormCollisions(mainWorm, partnerWorm);
+      }
+
+      // 5. 更新綠藻席
+      updateAlgaePatches();
+
+      // 6. 更新暴雨
+      updateRain();
+
+      // 7. 更新脫殼物理碎片
+      for (var s = shellShards.length - 1; s >= 0; s--) {
+        shellShards[s].update();
+        if (shellShards[s].isDead()) {
+          shellShards[s].destroy();
+          shellShards.splice(s, 1);
+        }
+      }
+
+      // 8. 地面引導光圈動態脈衝呼吸
+      if (guideBeacon && guideBeacon.visible) {
+        var beaconScale = 1.0 + Math.sin(Date.now() * 0.007) * 0.12;
+        guideBeacon.scale.set(beaconScale, beaconScale, 1);
+      }
+
+      // 9. 更新數值面板
+      updateUI();
+
+      // 10. 渲染畫面
+      renderer.render(scene, camera);
+    }
+
+    // 啟動程式
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
