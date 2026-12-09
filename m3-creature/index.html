@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>白蜃蠕蛇 (Gypsochiton serpentinus) - 5000萬年後超寫實 3D 仿生動態模擬器</title>
+  <link rel="stylesheet" href="css/style.css">
+  <!-- 本地與 CDN 雙重支援，離線或連線均可直接運行 -->
+  <script src="lib/three.min.js"></script>
+  <script>
+    if (typeof THREE === 'undefined') {
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>');
+    }
+  </script>
+  <script src="lib/OrbitControls.js"></script>
+  <script>
+    if (typeof THREE !== 'undefined' && typeof THREE.OrbitControls === 'undefined') {
+      document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"><\/script>');
+    }
+  </script>
+</head>
+<body>
+
+  <!-- 3D 渲染畫布容器 -->
+  <div id="canvas-container">
+    <div class="viewport-overlay">
+      <div class="view-chip">
+        <span>🎮 3D 視角操作：</span>
+        <strong>左鍵自由旋轉(含地底)</strong> | <strong>滾輪平滑縮放</strong> | <strong>右鍵平移</strong>
+      </div>
+      <div class="view-chip" id="z-axis-chip">
+        <span>📐 垂直向 Z 軸：</span>
+        <strong id="z-elevation-chip" style="color: #38bdf8;">Z = +0.0 (地表白鹽原)</strong>
+        <span style="color: #64748b;">|</span>
+        <span id="stratum-name-chip" style="color: #34d399;">地表大氣巡弋中</span>
+      </div>
+      <div class="view-chip" id="target-chip">
+        <span>🎯 水氣導引：</span>
+        <strong id="overlay-guide-text">移動游標指引蠕蛇前進，游動方向完全隨滑鼠即時對應</strong>
+      </div>
+      <div class="view-chip" id="state-chip">
+        <span>✨ 生態狀態：</span>
+        <strong id="overlay-status" style="color: #38bdf8;">連續無縫半透乳白螺紋甲・體表透射帶電機油藍色微血管脈衝</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- 側邊控制面板 -->
+  <div id="ui-panel">
+    <div>
+      <h1>白蜃蠕蛇 <span class="mode-3d-badge">5000萬年後仿生 3D</span></h1>
+      <div class="species-tag">Gypsochiton serpentinus</div>
+      <div class="badge-row">
+        <span class="mode-3d-badge" style="background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.45); font-weight: 600;">⚡ Rust WASM 微分生長微血管</span>
+        <span class="badge" style="background: rgba(234, 179, 8, 0.2); color: #fbbf24; border-color: rgba(234, 179, 8, 0.45);">時間線：人類滅絕5000萬年後</span>
+        <span class="badge" style="background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.4);">地底下僅存人類化石薄層</span>
+        <span class="badge" style="background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.4);">連續無縫矽膠肉體・螢光藍機油血</span>
+        <span class="badge" style="background: rgba(244, 114, 182, 0.15); color: #f472b6; border-color: rgba(244, 114, 182, 0.3);">內陸沙漠厚鹽原</span>
+      </div>
+    </div>
+
+    <!-- 5000萬年後生態環境設定卡片 -->
+    <div class="section">
+      <div class="section-title">5000萬年後生態環境設定 (Environment)</div>
+      <div class="world-env-box">
+        <div>⏳ <b>時間線</b>：人類滅絕 5000 萬年後。</div>
+        <div>🦴 <b>人類遺留</b>：地底下一層極薄化石薄層，除此幾乎無任何遺留或人造物。</div>
+        <div>🏔️ <b>地形地貌</b>：板塊向內聚集隆起高山，內陸水源劇減乾涸成沙漠，沙漠表層覆蓋厚結晶白鹽層。</div>
+        <div>☀️ <b>極端氣候</b>：晝夜溫差極大，數十年甚至百年不下雨，一下雨狂瀉數十年總雨量。</div>
+        <div>💨 <b>空氣成分</b>：和現在相近；吻端無眼但生有靈敏受器探測水氣與氣溫。</div>
+      </div>
+    </div>
+
+    <!-- 生理生態即時指數 -->
+    <div class="section">
+      <div class="section-title">生理生態狀態 (Physiology)</div>
+      <div class="stat-row">
+        <span>當前生理階段：</span>
+        <span id="state-text" class="stat-value" style="color: #34d399;">地表進食與巡弋</span>
+      </div>
+      <div>
+        <div class="stat-row">
+          <span>體內儲水囊存量：</span>
+          <span id="water-val" class="stat-value">88%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div id="water-bar" class="progress-bar-fill" style="width: 88%;"></div>
+        </div>
+      </div>
+      <div>
+        <div class="stat-row">
+          <span>半透石膏甲厚度：</span>
+          <span id="shell-val" class="stat-value">100% (完好)</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div id="shell-bar" class="progress-bar-fill" style="width: 100%; background: linear-gradient(90deg, #bae6fd, #ffffff);"></div>
+        </div>
+      </div>
+      <div class="stat-row">
+        <span>吻端受器濕度偵測：</span>
+        <span id="humidity-val" class="stat-value" style="color: #38bdf8;">0.8% (極度乾燥)</span>
+      </div>
+      <div class="stat-row">
+        <span>吻端角質牙齒狀態：</span>
+        <span id="teeth-val" class="stat-value" style="color: #6ee7b7;">收攏微突 (備用)</span>
+      </div>
+    </div>
+
+    <!-- 滑鼠引導模式切換 -->
+    <div class="section">
+      <div class="section-title">滑鼠導引互動 (Mouse Tracking)</div>
+      <div class="btn-group">
+        <button id="btn-guide-mouse" class="active" onclick="toggleMouseGuide(true)">
+          🎯 滑鼠即時導引 (跟隨游標)
+        </button>
+        <button id="btn-guide-auto" onclick="toggleMouseGuide(false)">
+          🧭 自主巡弋漫遊
+        </button>
+      </div>
+      <div class="hint-box">
+        💡 <b>滑鼠互動對應</b>：游標在 3D 地面上移動時，會投射<b>「動態水氣誘導光圈」</b>。鼠標往上移，蠕蛇往前游動；鼠標往左/右/後移，蠕蛇朝對應方向轉向跟隨，完全與滑鼠移動方向同步！
+      </div>
+    </div>
+
+    <!-- 型態模式切換 -->
+    <div class="section">
+      <div class="section-title">型態外觀切換 (Morphology)</div>
+      <div class="btn-group">
+        <button id="btn-shelled" class="active" onclick="setShellMode(true)">
+          🛡️ 有殼態 (白裡透微光藍)
+        </button>
+        <button id="btn-naked" class="pink-mode" onclick="setShellMode(false)">
+          🪱 無殼交配態 (矽膠乳白)
+        </button>
+      </div>
+      <div id="morph-desc" class="morph-info-tag">
+        <b>有殼態</b>：吞沙自造連續無縫的半透明乳白螺旋石膏甲，白裡隱約透出<b>帶電藍色螢光液體 (像帶電機油)</b> 的立體微血管網絡；吻端疊加銳利石膏鑽頭，便於穿鑿難鑽岩層。
+      </div>
+    </div>
+
+    <!-- 運動模式切換 -->
+    <div class="section">
+      <div class="section-title">運動動力學切換 (Locomotion)</div>
+      <div class="btn-group">
+        <button id="btn-crawl" class="active" onclick="setLocomotionMode('crawl')">
+          🐍 側向蛇行滑動
+        </button>
+        <button id="btn-drill" onclick="setLocomotionMode('drill')">
+          🔩 阿基米德螺旋鑽探
+        </button>
+      </div>
+      <div class="hint-box">
+        💡 <b>模式說明</b>：蛇行時左右產生連續側向波動滑行；螺旋鑽探時，連續軀體沿軸向自轉，阿基米德螺旋棱線如鑽頭切入岩層！
+      </div>
+    </div>
+
+    <!-- 特殊生態行為事件 -->
+    <div class="section">
+      <div class="section-title">特殊生態事件 (Behavior &amp; Ecology)</div>
+      <div class="btn-group">
+        <button id="btn-feed-action" class="feed-btn" onclick="triggerFeedingBehavior()">
+          🍽️ 呈現進食樣子 (刮食藻席與鹽層)
+        </button>
+        <button id="btn-salt" onclick="triggerSaltExtrusion()">
+          🧂 尾端排泄鹽柱
+        </button>
+      </div>
+      <div class="btn-group">
+        <button id="btn-rain" class="deluge-btn" onclick="toggleRain()">
+          🌧️ 降下超級暴雨 (百年雨季)
+        </button>
+        <button id="btn-burrow" onclick="toggleBurrow()">
+          ⛏️ 鑽地潛伏 (穿入沙層與岩層)
+        </button>
+      </div>
+      <div class="btn-group">
+        <button id="btn-ground-trans" onclick="toggleGroundTransparency()">
+          🌐 地表透視 (切換實體／透視地質)
+        </button>
+        <button id="btn-feed-shell" onclick="feedAndRegrow()">
+          🏜️ 吞沙修復外殼
+        </button>
+      </div>
+      <div class="btn-group">
+        <button id="btn-mate" onclick="togglePartner()">
+          👫 伴侶偶遇／分裂同游
+        </button>
+        <button id="btn-cam-reset" onclick="resetCamera()">
+          🔄 重置鏡頭預設
+        </button>
+      </div>
+      <div class="hint-box">
+        💡 <b>進食與代謝機制</b>：暴雨後鹽層下活化綠藻，白蜃蠕蛇上來刮食綠藻與鹽、補充水分，吻部角質牙齒高速刮削；過量鹽分藉專門排鹽腺以六角鹽柱排出！
+      </div>
+    </div>
+
+    <!-- 運動參數微調 -->
+    <div class="section">
+      <div class="section-title">即時動力參數 (Kinematics Tuning)</div>
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>前進游動速度 (Speed)</span>
+          <span id="speed-display">3.2</span>
+        </div>
+        <input type="range" id="slider-speed" min="1.0" max="6.5" step="0.2" value="3.2" oninput="updateSliders()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>側向波動振幅 (Amplitude)</span>
+          <span id="amp-display">25</span>
+        </div>
+        <input type="range" id="slider-amp" min="8" max="45" value="25" oninput="updateSliders()">
+      </div>
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>波浪擺動頻率 (Frequency)</span>
+          <span id="freq-display">0.11</span>
+        </div>
+        <input type="range" id="slider-freq" min="0.04" max="0.22" step="0.01" value="0.11" oninput="updateSliders()">
+      </div>
+    </div>
+
+    <!-- 3D 鏡頭視角控制 -->
+    <div class="section">
+      <div class="section-title">3D 攝影機視角 (Camera Views)</div>
+      <div class="btn-group-3">
+        <button id="cam-free" class="cam-btn active" onclick="setCameraMode('free')">
+          🎥 自由環繞
+        </button>
+        <button id="cam-follow" class="cam-btn" onclick="setCameraMode('follow')">
+          🐍 地表跟隨
+        </button>
+        <button id="cam-underground" class="cam-btn" onclick="setCameraMode('underground')">
+          ⛏️ 地底觀察
+        </button>
+      </div>
+      <div class="btn-group-3" style="margin-top: 4px;">
+        <button id="cam-head" class="cam-btn" onclick="setCameraMode('head')">
+          🔍 吻部牙齒
+        </button>
+        <button id="cam-top" class="cam-btn" onclick="setCameraMode('top')">
+          🛰️ 真・鳥瞰
+        </button>
+        <button class="cam-btn" onclick="resetCamera()">
+          🎯 鏡頭居中
+        </button>
+      </div>
+      <div class="hint-box" style="margin-top: 2px;">
+        📐 <b>Z軸地層垂直剖面自由視角</b>：鏡頭已解除地平線仰角限制，可在地表上方（+Z）與地底下（-Z）自由旋轉縮放！蠕蛇鑽入地底時隨時可切換地底視角或透視地表觀察！
+      </div>
+    </div>
+
+    <!-- 解剖構造特徵說明 -->
+    <div class="section">
+      <div class="section-title">超寫實生物解剖特徵 (Continuous Anatomy)</div>
+      <div style="font-size: 0.74rem; color: #cbd5e1; line-height: 1.6; display: flex; flex-direction: column; gap: 6px;">
+        <div>🔹 <b>連續無縫矽膠肉體與半透明石膏螺紋甲</b>：捨棄舊版分段圓柱接塊，改以 Catmull-Rom 脊椎曲線與平行傳輸框架即時蒙皮，從食蟻獸狀吻尖到尾端渾然一體，展現柔軟濕潤的乳白矽膠質感與無縫螺旋外殼。</div>
+        <div>🔹 <b>立體管狀藍光微血管網 (Rust WASM 3D Differential Growth)</b>：由 <b>Rust WebAssembly</b> 微分生長演算法驅動，生成半埋於體表且無縫貫穿全身的霓虹藍機油微血管系統。</div>
+        <div>🔹 <b>吻部刮藻角質牙齒與無眼感濕受器</b>：吻端具備脈衝發光感濕受器與刮藻角質齒群，隨頭部曲面自然彎折同步連動。</div>
+        <div>🔹 <b>Z軸垂直地層剖面 (5000萬年人類化石薄層)</b>：清楚展現地表白鹽原、沙漠沙層、人類化石薄層與深層基岩。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模組化腳本 (可在 VS Code 直接編輯與除錯) -->
+  <script src="js/state.js"></script>
+  <script src="js/wasm-bridge.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/environment.js"></script>
+  <script src="js/wyrm-anatomy.js"></script>
+  <script src="js/wyrm.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
